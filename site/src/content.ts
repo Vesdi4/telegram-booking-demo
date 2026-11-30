@@ -57,10 +57,10 @@ export const SERVICES: Service[] = [
   },
 ];
 
-export type Barber = { id: string; name: string; tone: "red" | "blue" | "navy"; role: L10n; bio: L10n };
+export type Barber = { id: string; name: string; role: L10n; bio: L10n };
 export const BARBERS: Barber[] = [
   {
-    id: "mark", name: "Mark", tone: "red",
+    id: "mark", name: "Mark",
     role: { ru: "Классика, стаж 12 лет", et: "Klassika, 12 aastat", en: "Classic cuts, 12 years" },
     bio: {
       ru: "Стрижёт с 2014 года. Любит классику: чёткий пробор, работа ножницами и никаких сюрпризов.",
@@ -69,7 +69,7 @@ export const BARBERS: Barber[] = [
     },
   },
   {
-    id: "liis", name: "Liis", tone: "blue",
+    id: "liis", name: "Liis",
     role: { ru: "Фейды и текстура", et: "Fade'id ja tekstuur", en: "Fades and texture" },
     bio: {
       ru: "Фейды, кроп и текстура. Подберёт форму, которая держится без укладки.",
@@ -78,7 +78,7 @@ export const BARBERS: Barber[] = [
     },
   },
   {
-    id: "artur", name: "Artur", tone: "navy",
+    id: "artur", name: "Artur",
     role: { ru: "Бороды и бритьё", et: "Habemed ja raseerimine", en: "Beards and shaves" },
     bio: {
       ru: "Бороды, контур и бритьё опасной бритвой с горячим полотенцем.",
@@ -88,11 +88,15 @@ export const BARBERS: Barber[] = [
   },
 ];
 
+// The booking shown on the hero ticket, the same card the Mini App shows after booking.
+export const SAMPLE = { service: "fade", barber: "Liis", start: 16 * 60 };
+
 type QA = { q: string; a: string };
 type Review = { text: string; name: string };
 
 export type Dict = {
   title: string;
+  locale: string;
   demoBar: string;
   demoLink: string;
   nav: { prices: string; barbers: string; visit: string };
@@ -105,11 +109,11 @@ export type Dict = {
     tomorrow: (t: string) => string;
     day: (d: number, t: string) => string;
   };
-  hero: { pre: string; loop: string[]; lead: string; note: string; prices: string };
+  hero: { title: string; lead: string; prices: string; ticket: string; what: (service: string, barber: string) => string };
   prices: { title: string; note: string; min: string };
-  barbers: { title: string; note: string; more: string; open: (n: string) => string; close: string };
+  barbers: { title: string; note: string };
   how: { title: string; steps: string[]; note: string; alt: string };
-  reviews: { title: string; items: Review[] };
+  reviews: { title: string; quote: [string, string]; items: Review[] };
   visit: { title: string; route: string; hours: [string, string][]; today: string; brk: string; map: string };
   faq: { title: string; items: QA[] };
   footer: { demo: string; credit: string; author: string };
@@ -122,6 +126,7 @@ const EN_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday
 export const DICT: Record<Lang, Dict> = {
   ru: {
     title: "North Cut Barbers: барбершоп на Теллискиви (демо)",
+    locale: "ru-RU",
     demoBar: "Это демо: так может выглядеть сайт вашего салона с записью в Telegram.",
     demoLink: "Хочу такой: @DevSeny",
     nav: { prices: "Цены", barbers: "Мастера", visit: "Контакты" },
@@ -135,32 +140,30 @@ export const DICT: Record<Lang, Dict> = {
       day: (d, t) => `Откроемся ${RU_DAYS[d]} в ${t}`,
     },
     hero: {
-      pre: "Запишитесь онлайн на",
-      loop: ["стрижку", "фейд", "бороду"],
-      lead: "North Cut Barbers: мужские стрижки, фейды и борода на Теллискиви 60.",
-      note: "Без звонков и регистрации: запись откроется в Telegram.",
+      title: "Барбершоп на Теллискиви",
+      lead: "Мужские стрижки, фейды и борода. Записаться можно в Telegram, без звонков и регистрации.",
       prices: "Цены",
+      ticket: "Так выглядит запись в Telegram",
+      what: (s, b) => `${s}, мастер ${b}`,
     },
     prices: { title: "Цены", note: "Цена окончательная. Оплата картой или наличными.", min: "мин" },
     barbers: {
       title: "Мастера",
-      note: "Мастера можно выбрать при записи или доверить выбор нам.",
-      more: "Подробнее",
-      open: (n) => `${n}: подробнее о мастере`,
-      close: "Закрыть",
+      note: "Мастера можно выбрать при записи или доверить выбор нам",
     },
     how: {
-      title: "Запись за 30 секунд",
+      title: "Как записаться",
       steps: [
-        "Нажмите «Записаться», и откроется Telegram.",
-        "Выберите услугу, мастера и свободное время.",
-        "Получите подтверждение, а за 2 часа до визита придёт напоминание.",
+        "Нажмите «Записаться», и откроется Telegram",
+        "Выберите услугу, мастера и свободное время",
+        "Получите подтверждение, а за 2 часа до визита придёт напоминание",
       ],
-      note: "Перенести или отменить запись можно одной кнопкой в чате.",
+      note: "Перенести или отменить запись можно одной кнопкой в чате",
       alt: "Экран подтверждения записи в Telegram",
     },
     reviews: {
       title: "Отзывы",
+      quote: ["«", "»"],
       items: [
         { text: "Записался за минуту прямо в телеграме, за два часа пришло напоминание. Очень удобно.", name: "Дмитрий" },
         { text: "Лучший фейд за последние годы. Liis знает своё дело.", name: "Артём" },
@@ -195,6 +198,7 @@ export const DICT: Record<Lang, Dict> = {
   },
   et: {
     title: "North Cut Barbers: barbershop Telliskivi tänaval (demo)",
+    locale: "et-EE",
     demoBar: "See on demo: nii võib välja näha sinu salongi koduleht koos Telegrami broneeringuga.",
     demoLink: "Tahan sellist: @DevSeny",
     nav: { prices: "Hinnad", barbers: "Meistrid", visit: "Kontakt" },
@@ -208,32 +212,30 @@ export const DICT: Record<Lang, Dict> = {
       day: (d, t) => `Avame ${ET_DAYS[d]} kell ${t}`,
     },
     hero: {
-      pre: "Broneeri veebis",
-      loop: ["lõikus", "fade", "habe"],
-      lead: "North Cut Barbers: meeste lõikused, fade'id ja habemed Telliskivi 60.",
-      note: "Ilma helistamata ja registreerimiseta: broneering avaneb Telegramis.",
+      title: "Barbershop Telliskivi tänaval",
+      lead: "Meeste juukselõikus, fade ja habemehooldus. Aja saab broneerida Telegramis, ilma helistamata ja registreerimiseta.",
       prices: "Hinnad",
+      ticket: "Nii näeb broneering Telegramis välja",
+      what: (s, b) => `${s}, meister ${b}`,
     },
     prices: { title: "Hinnad", note: "Hind on lõplik. Tasuda saab kaardi või sularahaga.", min: "min" },
     barbers: {
       title: "Meistrid",
-      note: "Meistri saab valida broneerimisel või jätta valiku meile.",
-      more: "Loe lähemalt",
-      open: (n) => `${n}: rohkem meistrist`,
-      close: "Sulge",
+      note: "Meistri saab valida broneerimisel või jätta valiku meile",
     },
     how: {
-      title: "Broneering 30 sekundiga",
+      title: "Kuidas broneerida",
       steps: [
-        "Vajuta „Broneeri aeg“ ja avaneb Telegram.",
-        "Vali teenus, meister ja vaba aeg.",
-        "Saad kinnituse ja 2 tundi enne külastust meeldetuletuse.",
+        "Vajuta „Broneeri aeg“ ja avaneb Telegram",
+        "Vali teenus, meister ja vaba aeg",
+        "Saad kinnituse ja 2 tundi enne külastust meeldetuletuse",
       ],
-      note: "Aega saab muuta või tühistada ühe nupuga vestluses.",
+      note: "Aega saab muuta või tühistada ühe nupuga vestluses",
       alt: "Broneeringu kinnitamise ekraan Telegramis",
     },
     reviews: {
       title: "Arvustused",
+      quote: ["„", "“"],
       items: [
         { text: "Broneerisin Telegramis minutiga, meeldetuletus tuli kaks tundi enne.", name: "Kristjan" },
         { text: "Parim fade, mis mul viimastel aastatel olnud on.", name: "Marten" },
@@ -268,6 +270,7 @@ export const DICT: Record<Lang, Dict> = {
   },
   en: {
     title: "North Cut Barbers: barbershop on Telliskivi (demo)",
+    locale: "en-IE",
     demoBar: "This is a demo: your salon's site could look like this, with booking in Telegram.",
     demoLink: "I want one: @DevSeny",
     nav: { prices: "Prices", barbers: "Barbers", visit: "Contact" },
@@ -281,32 +284,30 @@ export const DICT: Record<Lang, Dict> = {
       day: (d, t) => `Opens ${EN_DAYS[d]} at ${t}`,
     },
     hero: {
-      pre: "Book online",
-      loop: ["haircut", "fade", "beard"],
-      lead: "North Cut Barbers: men's haircuts, fades and beards at Telliskivi 60.",
-      note: "No calls, no sign-up: booking opens in Telegram.",
+      title: "Barbershop on Telliskivi",
+      lead: "Men's haircuts, fades and beard trims. Book in Telegram, with no calls and no sign-up.",
       prices: "Prices",
+      ticket: "This is what a booking looks like in Telegram",
+      what: (s, b) => `${s} with ${b}`,
     },
     prices: { title: "Prices", note: "Final prices. Pay by card or cash.", min: "min" },
     barbers: {
       title: "Barbers",
-      note: "Pick a barber when you book, or let us choose.",
-      more: "More",
-      open: (n) => `${n}: more about this barber`,
-      close: "Close",
+      note: "Pick a barber when you book, or let us choose",
     },
     how: {
-      title: "Book in 30 seconds",
+      title: "How booking works",
       steps: [
-        "Tap “Book a visit” and Telegram opens.",
-        "Pick a service, a barber and a free time.",
-        "Get a confirmation, then a reminder 2 hours before.",
+        "Tap “Book a visit” and Telegram opens",
+        "Pick a service, a barber and a free time",
+        "Get a confirmation, then a reminder 2 hours before",
       ],
-      note: "Move or cancel with one button in the chat.",
+      note: "Move or cancel with one button in the chat",
       alt: "Booking confirmation screen in Telegram",
     },
     reviews: {
       title: "Reviews",
+      quote: ["“", "”"],
       items: [
         { text: "Booked in a minute right in Telegram, and got a reminder two hours before.", name: "Daniel" },
         { text: "Best fade I've had in years.", name: "Martin" },

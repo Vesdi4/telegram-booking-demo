@@ -24,6 +24,22 @@ export function tallinnNow(date = new Date()) {
   return { day: WEEK.indexOf(get("weekday")), min: (Number(get("hour")) % 24) * 60 + Number(get("minute")) };
 }
 
+/** The next open day after today in Tallinn, as a UTC-midnight Date (format it with timeZone "UTC"). */
+export function nextOpenDay(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Tallinn",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(date);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  for (let i = 1; i <= 7; i++) {
+    const day = new Date(Date.UTC(get("year"), get("month") - 1, get("day") + i));
+    if (HOURS[day.getUTCDay()]) return day;
+  }
+  return new Date(Date.UTC(get("year"), get("month") - 1, get("day") + 1));
+}
+
 export function getStatus(date = new Date()): Status {
   const { day, min } = tallinnNow(date);
   const today = HOURS[day];

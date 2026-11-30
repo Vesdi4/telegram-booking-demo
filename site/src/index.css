@@ -1,117 +1,100 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-
-@custom-variant dark (&:is(.dark *));
 
 :root {
   /* North Cut palette, shared with the Mini App ticket */
   --navy: #1d2b45;
   --navy-deep: #131d31;
   --cream: #f4efe6;
-  --mist: #e8ecf2;
   --red: #b3261e;
   --red-deep: #95201a;
   --blue: #1f4e8c;
-  --brass: #c4932f;
 
-  --radius: 0.875rem;
-  --background: var(--mist);
-  --foreground: var(--navy);
-  --card: #ffffff;
-  --card-foreground: var(--navy);
-  --popover: #ffffff;
-  --popover-foreground: var(--navy);
-  --primary: var(--red);
-  --primary-foreground: #ffffff;
-  --secondary: var(--navy);
-  --secondary-foreground: var(--cream);
-  --muted: #dde3ec;
-  --muted-foreground: #56627a;
-  --accent: #dde3ec;
-  --accent-foreground: var(--navy);
-  --destructive: var(--red);
-  --border: #cfd6e1;
-  --input: #cfd6e1;
-  --ring: var(--blue);
+  /* light neutrals, tinted toward the navy: page, raised surface, three text roles, hairline */
+  --page: #f3f5f8;
+  --raised: #e7ebf1;
+  --ink: #1d2b45;
+  --ink-2: #4a5670;
+  --ink-3: #5f6a82;
+  --line: rgb(29 43 69 / 0.1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-
   --color-navy: var(--navy);
   --color-navy-deep: var(--navy-deep);
   --color-cream: var(--cream);
-  --color-mist: var(--mist);
+  --color-cream-2: #b9bcc2;
+  --color-cream-3: #959aa3;
   --color-red: var(--red);
   --color-red-deep: var(--red-deep);
   --color-blue: var(--blue);
-  --color-brass: var(--brass);
+  --color-page: var(--page);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-ok: #16a34a;
+  --color-shut: #dc2626;
 
   --font-sans: "Manrope Variable", system-ui, sans-serif;
   --font-display: "Alumni Sans Variable", "Arial Narrow", sans-serif;
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --animate-marquee: marquee var(--duration) infinite linear;
-  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
-  @keyframes marquee {
-  from {
-    transform: translateX(0);
-    }
-  to {
-    transform: translateX(calc(-100% - var(--gap)));
-    }
-  }
-  @keyframes marquee-vertical {
-  from {
-    transform: translateY(0);
-    }
-  to {
-    transform: translateY(calc(-100% - var(--gap)));
-    }
-  }
+  /* one curve for every transition */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
   html {
     scroll-behavior: smooth;
     scroll-padding-top: 5rem;
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply bg-page font-sans text-ink antialiased;
+  }
+  ::selection {
+    background: rgb(31 78 140 / 0.2);
   }
 }
+
+/* The ticket's perforation notches, cut where the striped stub starts, so the shadow follows them. */
+.ticket {
+  --stub: 35px;
+  --notch: 9px;
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+  mask:
+    radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+}
+@media (min-width: 40rem) {
+  .ticket {
+    --stub: 43px;
+    --notch: 11px;
+  }
+}
+
+/* The only entrance on the page: the hero fades in and rises a few pixels. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.rise {
+  animation: rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .animate-marquee,
-  .animate-marquee-vertical {
+  .rise {
     animation: none;
   }
-  [data-marquee] {
-    overflow-x: auto;
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
   }
 }

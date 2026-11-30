@@ -47,7 +47,8 @@ The Mini App lives in `docs/` and is served by GitHub Pages. Tech: Python, pytho
 A one-page barbershop site where every "Book" button opens the bot: https://vesdi4.github.io/telegram-booking-demo/site/
 
 - RU/ET/EN, live "open until" status in Tallinn time, prices, barbers, reviews, hours, map and FAQ.
+- The hero shows the same booking ticket the Mini App issues (next open day, 16:00, a fade with Liis), with the barber-pole stub.
 - Uses the same services, prices, barbers and hours as `docs/config.json`.
-- Source in `site/` (Vite, React, Tailwind, shadcn/ui, Motion Primitives, Magic UI, Animate UI, React Bits). Text lives in `site/src/content.ts`.
+- Source in `site/` (Vite, React, Tailwind, lucide icons). Text lives in `site/src/content.ts`, colours in `site/src/index.css`.
 - Build with `cd site && npm install && npm run build`. The output goes to `docs/site/`, which GitHub Pages serves.
 - Marked `noindex`, because the shop, barbers and reviews are examples.
