@@ -24,6 +24,7 @@ then the reminder, rating and win-back flow within about 30 seconds.
 Env: BOT_TOKEN, OWNER_CHAT_ID, WEBAPP_URL, optional DEMO=1, CONFIG=path, DB=file
     pip install "python-telegram-bot[job-queue]>=21,<22"
 """
+import asyncio
 import hashlib
 import html
 import json
@@ -1202,35 +1203,47 @@ async def myid(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------------------------------------------------------------- startup
-async def on_startup(app: Application):
-    global CONTACT
-    if OWNER and not CONTACT:
+async def retry(what, call, tries=3):
+    for i in range(tries):
         try:
-            c = await app.bot.get_chat(OWNER)
-            CONTACT = f"@{c.username}" if c.username else ""
+            return await call()
         except Exception as e:
-            log.warning("owner chat lookup failed: %s", e)
+            if i == tries - 1:
+                log.warning("%s failed: %s", what, e)
+                return None
+            await asyncio.sleep(5)
+
+
+async def setup_profile(ctx: ContextTypes.DEFAULT_TYPE):
+    """Owner contact, commands and profile texts. Runs in the background with retries, so a slow
+    Telegram API neither delays polling nor leaves an old description behind."""
+    global CONTACT
+    bot = ctx.bot
+    if OWNER and not CONTACT:
+        c = await retry("owner chat lookup", lambda: bot.get_chat(OWNER))
+        CONTACT = f"@{c.username}" if c and c.username else ""
     shop = CFG["shop"]
     for lang in [*T, None]:
         l = lang or "en"
-        try:
-            await app.bot.set_my_commands([BotCommand(c, t(l, "cmd_" + c)) for c in ("start", "my", "lang")],
-                                          language_code=lang)
-            await app.bot.set_my_description(t(l, "about", shop=shop), language_code=lang)
-            await app.bot.set_my_short_description(t(l, "about_short", shop=shop), language_code=lang)
-        except Exception as e:
-            log.warning("bot profile update failed: %s", e)
+        await retry(f"commands {lang}", lambda: bot.set_my_commands(
+            [BotCommand(c, t(l, "cmd_" + c)) for c in ("start", "my", "lang")], language_code=lang))
+        await retry(f"description {lang}", lambda: bot.set_my_description(
+            t(l, "about", shop=shop), language_code=lang))
+        await retry(f"short description {lang}", lambda: bot.set_my_short_description(
+            t(l, "about_short", shop=shop), language_code=lang))
     if OWNER:
         ol = lang_of(OWNER)
-        try:
-            await app.bot.set_my_commands(
-                [BotCommand(c, t(ol, "cmd_" + c)) for c in ("start", "my", "lang", "today", "tomorrow", "week", "off", "stats")],
-                scope=BotCommandScopeChat(OWNER))
-        except Exception as e:
-            log.warning("owner commands failed: %s", e)
+        await retry("owner commands", lambda: bot.set_my_commands(
+            [BotCommand(c, t(ol, "cmd_" + c)) for c in ("start", "my", "lang", "today", "tomorrow", "week", "off", "stats")],
+            scope=BotCommandScopeChat(OWNER)))
+    log.info("profile set, contact=%s", CONTACT)
+
+
+async def on_startup(app: Application):
+    app.job_queue.run_once(setup_profile, 1)
     app.job_queue.run_repeating(tick, 60, first=10)
     app.job_queue.run_daily(digest, dtime(9, 0, tzinfo=TZ))
-    log.info("started, demo=%s, contact=%s", DEMO, CONTACT)
+    log.info("started, demo=%s", DEMO)
 
 
 def main():
