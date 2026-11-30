@@ -9,6 +9,9 @@ export const SHOP = {
   name: "North Cut Barbers",
   address: "Telliskivi 60, Tallinn",
   bot: "https://t.me/arseni_devbot",
+  // where salon owners reach Arseni (never the bot)
+  contact: "https://t.me/DevSeny",
+  handle: "@DevSeny",
   route: "https://www.google.com/maps/dir/?api=1&destination=Telliskivi+60%2C+Tallinn",
   map: "https://maps.google.com/maps?q=Telliskivi%2060%2C%20Tallinn&z=15&output=embed",
 };
@@ -120,7 +123,7 @@ export const DICT: Record<Lang, Dict> = {
   ru: {
     title: "North Cut Barbers: барбершоп на Теллискиви (демо)",
     demoBar: "Это демо: так может выглядеть сайт вашего салона с записью в Telegram.",
-    demoLink: "Хочу такой",
+    demoLink: "Хочу такой: @DevSeny",
     nav: { prices: "Цены", barbers: "Мастера", visit: "Контакты" },
     langLabel: "Язык сайта",
     book: "Записаться",
@@ -193,7 +196,7 @@ export const DICT: Record<Lang, Dict> = {
   et: {
     title: "North Cut Barbers: barbershop Telliskivi tänaval (demo)",
     demoBar: "See on demo: nii võib välja näha sinu salongi koduleht koos Telegrami broneeringuga.",
-    demoLink: "Tahan sellist",
+    demoLink: "Tahan sellist: @DevSeny",
     nav: { prices: "Hinnad", barbers: "Meistrid", visit: "Kontakt" },
     langLabel: "Lehe keel",
     book: "Broneeri aeg",
@@ -266,7 +269,7 @@ export const DICT: Record<Lang, Dict> = {
   en: {
     title: "North Cut Barbers: barbershop on Telliskivi (demo)",
     demoBar: "This is a demo: your salon's site could look like this, with booking in Telegram.",
-    demoLink: "I want one",
+    demoLink: "I want one: @DevSeny",
     nav: { prices: "Prices", barbers: "Barbers", visit: "Contact" },
     langLabel: "Site language",
     book: "Book a visit",

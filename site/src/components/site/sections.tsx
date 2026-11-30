@@ -32,7 +32,7 @@ export function DemoBar() {
     <div className="bg-blue text-cream">
       <p className={cn(WRAP, "py-2 text-[0.85rem] leading-snug")}>
         {t.demoBar}{" "}
-        <a href={SHOP.bot} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap font-bold underline underline-offset-4">
+        <a href={SHOP.contact} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap font-bold underline underline-offset-4">
           {t.demoLink}
         </a>
       </p>
@@ -430,9 +430,9 @@ export function Footer() {
         <div className="max-w-sm text-sm leading-relaxed text-cream/60">
           <p>{t.footer.demo}</p>
           <p className="mt-2">
-            {t.footer.credit}{" "}
-            <a href={SHOP.bot} target="_blank" rel="noopener noreferrer" className="font-semibold text-cream underline underline-offset-4">
-              {t.footer.author}
+            {t.footer.credit} {t.footer.author},{" "}
+            <a href={SHOP.contact} target="_blank" rel="noopener noreferrer" className="font-semibold text-cream underline underline-offset-4">
+              {SHOP.handle}
             </a>
           </p>
         </div>
