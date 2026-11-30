@@ -3,21 +3,23 @@ Telegram booking bot with a Mini App, for barbers, salons and other appointment 
 
 Clients
 - Book in a Mini App inside Telegram: service, master, date, time (RU / ET / EN)
-- Live availability that respects service length, breaks and opening hours
+- Only free times are shown; service length, breaks and opening hours are respected
+- Name and phone are remembered after the first booking
+- One clear card per booking with Add to calendar, Directions, Move, Cancel
 - Reminders the day before and 2 hours before
-- See, cancel or move their bookings
 - After the visit: rating. 4-5 stars -> Google review link, 1-3 -> private feedback to the owner
 - Win-back message if they haven't booked again after N days
-- Can write to the salon; the owner answers by replying in Telegram
+- Questions about prices, hours or the address are answered at once; other messages go to the owner
 
 Owner
 - Every booking with Confirm / Decline (or auto-confirm)
 - Add phone and walk-in clients through the same Mini App
 - Close a day for one master or the whole salon
 - Today / tomorrow / week schedule, 09:00 morning digest, 30-day stats
+- Reply to a forwarded client message and the client gets the answer in the bot
 
 Demo mode (DEMO=1): a visitor books as a client, sees what the owner gets,
-then the reminder, rating and win-back flow within ~30 seconds.
+then the reminder, rating and win-back flow within about 30 seconds.
 
 Env: BOT_TOKEN, OWNER_CHAT_ID, WEBAPP_URL, optional DEMO=1, CONFIG=path, DB=file
     pip install "python-telegram-bot[job-queue]>=21,<22"
@@ -30,7 +32,7 @@ import math
 import os
 import sqlite3
 from datetime import date, datetime, time as dtime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
 from telegram import (
@@ -64,56 +66,63 @@ esc = html.escape
 # ---------------------------------------------------------------- texts
 T = {
     "ru": {
-        "welcome": "Здравствуйте, {first}! 👋\n\nЭто онлайн-запись в <b>{shop}</b>.\nНажмите «{book}» внизу: выберите услугу, мастера и время. Это займёт секунд 20.",
-        "demo_intro": "🧪 <b>Это демо</b> бота онлайн-записи для салонов и барбершопов.\nЗапишитесь как обычный клиент: сразу увидите, что в этот момент получает владелец, а через несколько секунд — напоминание и просьбу об отзыве.",
-        "btn_book": "✂️ Записаться", "btn_my": "📋 Мои записи", "btn_info": "📍 Контакты",
+        "welcome": "Здравствуйте, {first}! 👋\nЭто онлайн-запись в <b>{shop}</b>.\n\nНажмите «{book}» внизу — это займёт меньше минуты.",
+        "demo_welcome": "Здравствуйте, {first}! 👋\nЭто <b>демо</b> онлайн-записи для салонов.\n\nЗапишитесь как обычный клиент — кнопка «{book}» внизу. Сразу увидите, что в этот момент получает владелец.",
+        "placeholder": "Напишите вопрос салону…",
+        "btn_book": "✂️ Записаться", "btn_my": "📋 Мои записи", "btn_info": "📍 Адрес и часы",
         "btn_owner_view": "👀 Глазами владельца", "btn_client_view": "👤 Глазами клиента",
         "btn_add": "➕ Записать клиента", "btn_today": "📅 Сегодня", "btn_tomorrow": "📅 Завтра",
         "btn_week": "🗓 Неделя", "btn_off": "⛔ Выходной", "btn_stats": "📊 Статистика",
         "btn_confirm": "✅ Подтвердить", "btn_decline": "❌ Отклонить",
-        "btn_cancel": "Отменить", "btn_move": "Перенести", "btn_review": "⭐ Оставить отзыв",
-        "today": "Сегодня", "tomorrow": "Завтра",
+        "btn_cancel": "Отменить", "btn_move": "Перенести", "btn_yes_cancel": "Да, отменить", "btn_keep": "Нет, оставить",
+        "btn_calendar": "📅 В календарь", "btn_route": "📍 Маршрут", "btn_review": "⭐ Оставить отзыв",
+        "today": "сегодня", "tomorrow": "завтра",
         "wd": ["пн", "вт", "ср", "чт", "пт", "сб", "вс"],
-        "mon": ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],
-        "datefmt": "{wd}, {d} {m}", "min": "мин",
-        "st_pending": "⏳ Ждёт подтверждения", "st_confirmed": "✅ Подтверждено",
-        "st_declined": "❌ Отклонено", "st_cancelled": "🚫 Отменено",
-        "received": "Заявка принята 🎉",
-        "tail_pending": "Салон скоро подтвердит. Напомним за день и за 2 часа до визита.",
-        "tail_auto": "Вы записаны. Напомним за день и за 2 часа до визита.",
-        "anything": "Что-нибудь ещё? 👇",
-        "slot_gone": "😕 Это время только что заняли. Выберите, пожалуйста, другое.",
-        "bad": "Что-то пошло не так с заявкой. Попробуйте ещё раз.",
-        "no_upcoming": "Предстоящих записей нет. Нажмите «{book}», чтобы записаться.",
-        "cancelled": "Запись отменена",
+        "mon": ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"],
+        "datefmt": "{wd}, {d} {m}", "at": "{day} в {time}", "what": "{svc}, мастер {pro}", "min": "мин",
+        "c_pending": "⏳ Заявка отправлена", "c_confirmed": "✅ Вы записаны", "c_declined": "😕 Время не подошло",
+        "c_cancelled": "Запись отменена", "c_moved": "Перенесено на другое время", "c_moved_new": "🔁 Запись перенесена",
+        "tail_pending": "Салон скоро подтвердит — мы сразу напишем.",
+        "tail_confirmed": "Напомним накануне и за 2 часа до визита.",
+        "confirmed_push": "✅ <b>Салон подтвердил запись</b>\n{when}, {svc}.\nЖдём вас!",
+        "declined_push": "😕 <b>Это время не получилось</b>\nСалон не сможет принять вас {when}. Выберите другое время — кнопка «{book}» внизу 👇",
+        "slot_gone": "😕 Это время только что заняли. Выберите другое — кнопка «{book}» внизу.",
+        "bad": "Не получилось отправить заявку. Попробуйте ещё раз — кнопка «{book}» внизу.",
+        "no_upcoming": "У вас пока нет записей. Нажмите «{book}» внизу 👇",
+        "cancel_q": "Отменить запись {when}?",
+        "cancelled_toast": "Запись отменена",
         "too_late": "До визита меньше 2 часов. Чтобы отменить, позвоните: {phone}",
-        "not_yours": "Это не ваша запись", "owner_only": "Только для владельца", "already": "Уже обработано",
-        "confirmed_msg": "Запись подтверждена. Ждём вас! ✂️",
-        "declined_msg": "К сожалению, это время не получится. Выберите, пожалуйста, другое.",
-        "moved": "Старая запись отменена. Выберите новое время кнопкой внизу 👇",
-        "rem24": "⏰ Напоминаем: вы записаны на завтра", "rem2": "⏰ Ждём вас через 2 часа",
+        "not_yours": "Это не ваша запись", "owner_only": "Только для владельца", "already": "Уже сделано",
+        "move_hint": "Выберите новое время — кнопка «{book}» внизу 👇\nТекущая запись ({when}) отменится сама, когда выберете новую.",
+        "rem24": "⏰ <b>Напоминаем: {when}</b>\n{what}\n📍 {addr}\n\nЕсли планы изменились, перенесите или отмените запись 👇",
+        "rem2": "⏰ <b>Ждём вас {when}</b>\n{what}\n📍 {addr}",
         "rate_q": "Как прошёл визит в {shop}? Поставьте оценку 👇",
         "rate_good": "Спасибо! 🙏 Оставите пару слов в Google? Нам это очень помогает.",
         "rate_bad": "Жаль, что не всё понравилось. Напишите, что было не так, — это увидит только владелец.",
-        "fb_thanks": "Спасибо, владелец получил ваше сообщение.",
-        "winback": "{first}, давно не виделись! Пора освежить стрижку? ✂️\nЗаписаться в {shop} — кнопка внизу 👇",
-        "info": "<b>{shop}</b>\n📍 {addr}\n📞 {phone}\n🕒 {hours}", "closed": "выходной",
-        "fwd_ok": "Передали сообщение салону. Ответ придёт сюда 👌",
+        "fb_thanks": "Спасибо! Владелец получил ваше сообщение.",
+        "winback": "{first}, давно не виделись! Пора освежить стрижку? ✂️\nЗаписаться в {shop} — кнопка «{book}» внизу 👇",
+        "info": "<b>{shop}</b>\n📍 {addr}\n📞 {phone}\n🕒 {hours}", "closed": "выходной", "prices": "Цены",
+        "faq_tail": "Если вопрос другой — салон ответит здесь.",
+        "fwd_ok": "Передали ваш вопрос салону — ответ придёт сюда 👌",
         "sent": "✉️ Отправлено клиенту", "from_shop": "💬 <b>{shop}</b>:",
         "lang_pick": "Выберите язык", "lang_set": "Готово ✅",
-        "demo_owner_sees": "👀 <b>А вот что в этот момент приходит владельцу салона.</b> Нажмите «Подтвердить»:",
-        "demo_rem": "🧪 <i>Демо: такое напоминание клиент получает за 2 часа до визита (и ещё одно — за день):</i>",
-        "demo_rate": "🧪 <i>Демо: после визита бот просит оценку. 4–5 звёзд → клиента зовут оставить отзыв в Google, 1–3 → жалоба уходит только владельцу, а не в интернет. Попробуйте:</i>",
-        "demo_winback": "🧪 <i>Демо: если клиент не записался снова за {days} дней, бот сам ему напомнит:</i>",
-        "demo_end": "Вот и весь цикл 🙂\n\nХотите такой бот для своего салона? Ваши услуги, мастера и цены, настройка за 1–2 дня, первые 2 недели бесплатно.\n👉 Пишите: {contact}",
-        "demo_fb": "🧪 <i>Демо: это сообщение увидит только владелец:</i>",
-        "owner_hello": "Режим владельца 👇\n• «{add}» — внести запись по телефону или живую очередь\n• «{off}» — закрыть день для мастера\n• Ответьте на пересланное сообщение клиента — ответ уйдёт ему в бот",
+        "demo_owner": "👀 <b>Так это видит владелец салона:</b>",
+        "demo_owner_tap": "Нажмите «{confirm}» 👇",
+        "demo_owner_done": "✅ Подтверждено — клиенту сразу пришло уведомление.",
+        "demo_rem": "🧪 <i>За 2 часа до визита клиент получит:</i>",
+        "demo_rate": "🧪 <i>После визита бот попросит оценку. Поставьте 5 — или 2, чтобы посмотреть, что будет:</i>",
+        "demo_good": "🧪 <i>Так довольные клиенты попадают в ваши отзывы в Google.</i>",
+        "demo_bad": "🧪 <i>Это увидел только владелец — в интернет ничего не попало:</i>",
+        "demo_end": "🧪 <i>И последнее: если клиент не записался снова за {days} дней, бот сам ему напишет:</i>\n<blockquote>{winback}</blockquote>\n\nВот и весь цикл 🙂\nХотите такой бот для своего салона? Ваши услуги, мастера и цены, настройка за 1–2 дня, 2 недели бесплатно.",
+        "demo_contact": "👉 Пишите: {contact}",
+        "owner_hello": "<b>Режим владельца</b> 👇\n• «{add}» — записать того, кто позвонил или пришёл сам\n• «{off}» — закрыть день\n• Чтобы ответить клиенту, просто ответьте на его сообщение",
         "client_hello": "Режим клиента 👇",
-        "new_booking": "🔔 Новая запись", "owner_added": "✅ Запись добавлена",
-        "cust_cancelled": "🚫 Клиент отменил запись",
-        "sched_empty": "{day}: записей пока нет.", "sched_head": "{day}: {n} зап. · {sum}",
+        "o_new": "🔔 Новая запись", "o_added": "✅ Запись добавлена", "o_cancelled": "🚫 Клиент отменил запись",
+        "o_moved": "🔁 Клиент перенёс запись (было: {old})",
+        "o_st_confirmed": "✅ Подтверждено", "o_st_declined": "❌ Отклонено", "o_st_cancelled": "🚫 Отменено", "o_st_moved": "🔁 Перенесено",
+        "sched_empty": "{day}: записей пока нет.", "sched_head": "{day}: {n} зап., {sum}",
         "week_empty": "На ближайшие 7 дней записей нет.",
-        "off_pick": "Какой день закрыть? Нажмите на дату.", "off_who": "Кто не работает: {day}?",
+        "off_pick": "Какой день закрыть? Нажмите на дату.", "off_who": "Кто не работает {day}?",
         "everyone": "Весь салон",
         "off_done": "⛔ {day}: {who} — выходной. На это время больше не запишутся.",
         "off_warn": "⚠️ На этот день уже есть записи, предупредите клиентов:",
@@ -126,62 +135,69 @@ T = {
         "reply_hint": "↩️ Ответьте на это сообщение — клиент получит ответ в боте.",
         "masked": "Клиент",
         "stats": "📊 <b>Последние 30 дней</b>\nЗаписей: {n}\nВыручка: {rev}\nОтмен: {canc}\nКлиентов: {clients} (пришли повторно: {ret})\nСредняя оценка: {avg}\n\n🌙 Записались в нерабочее время: <b>{night}</b> — раньше это были бы пропущенные звонки.",
-        "cmd_start": "Начать", "cmd_my": "Мои записи", "cmd_lang": "Язык",
+        "cmd_start": "Записаться", "cmd_my": "Мои записи", "cmd_lang": "Язык",
         "cmd_today": "Записи на сегодня", "cmd_tomorrow": "Записи на завтра", "cmd_week": "Неделя",
         "cmd_off": "Закрыть день", "cmd_stats": "Статистика",
-        "about": "Онлайн-запись в {shop}: выберите услугу, мастера и удобное время за 20 секунд. Подтверждение и напоминание придут сюда.",
-        "about_short": "Онлайн-запись в {shop} за 20 секунд",
+        "about": "Онлайн-запись в {shop}: выберите услугу, мастера и удобное время меньше чем за минуту. Подтверждение и напоминания придут сюда.",
+        "about_short": "Онлайн-запись в {shop}",
         "owner_help": "Не понял 🙂 Пользуйтесь кнопками внизу.",
     },
     "et": {
-        "welcome": "Tere, {first}! 👋\n\nSiin saab broneerida aja salongi <b>{shop}</b>.\nVajuta all „{book}“: vali teenus, meister ja aeg. See võtab umbes 20 sekundit.",
-        "demo_intro": "🧪 <b>See on demo</b> salongide ja juuksurite broneerimisbotist.\nBroneeri nagu tavaline klient: näed kohe, mida samal ajal saab omanik, ja mõne sekundi pärast meeldetuletust ning tagasiside küsimist.",
-        "btn_book": "✂️ Broneeri", "btn_my": "📋 Minu broneeringud", "btn_info": "📍 Kontakt",
+        "welcome": "Tere, {first}! 👋\nSiin saab broneerida aja salongi <b>{shop}</b>.\n\nVajuta all „{book}“ — see võtab alla minuti.",
+        "demo_welcome": "Tere, {first}! 👋\nSee on salongide broneerimisboti <b>demo</b>.\n\nBroneeri nagu tavaline klient — nupp „{book}“ all. Näed kohe, mida samal ajal saab omanik.",
+        "placeholder": "Kirjuta salongile küsimus…",
+        "btn_book": "✂️ Broneeri", "btn_my": "📋 Minu broneeringud", "btn_info": "📍 Aadress ja ajad",
         "btn_owner_view": "👀 Omaniku vaade", "btn_client_view": "👤 Kliendi vaade",
         "btn_add": "➕ Lisa klient", "btn_today": "📅 Täna", "btn_tomorrow": "📅 Homme",
         "btn_week": "🗓 Nädal", "btn_off": "⛔ Vaba päev", "btn_stats": "📊 Statistika",
         "btn_confirm": "✅ Kinnita", "btn_decline": "❌ Keeldu",
-        "btn_cancel": "Tühista", "btn_move": "Muuda aega", "btn_review": "⭐ Jäta arvustus",
-        "today": "Täna", "tomorrow": "Homme",
+        "btn_cancel": "Tühista", "btn_move": "Muuda aega", "btn_yes_cancel": "Jah, tühista", "btn_keep": "Ei, jäta alles",
+        "btn_calendar": "📅 Kalendrisse", "btn_route": "📍 Teekond", "btn_review": "⭐ Jäta arvustus",
+        "today": "täna", "tomorrow": "homme",
         "wd": ["E", "T", "K", "N", "R", "L", "P"],
-        "mon": ["jaan", "veebr", "märts", "apr", "mai", "juuni", "juuli", "aug", "sept", "okt", "nov", "dets"],
-        "datefmt": "{wd}, {d}. {m}", "min": "min",
-        "st_pending": "⏳ Ootab kinnitust", "st_confirmed": "✅ Kinnitatud",
-        "st_declined": "❌ Tagasi lükatud", "st_cancelled": "🚫 Tühistatud",
-        "received": "Broneering vastu võetud 🎉",
-        "tail_pending": "Salong kinnitab peagi. Tuletame meelde päev ja 2 tundi enne.",
-        "tail_auto": "Aeg on broneeritud. Tuletame meelde päev ja 2 tundi enne.",
-        "anything": "Veel midagi? 👇",
-        "slot_gone": "😕 Keegi võttis selle aja just ära. Palun vali teine aeg.",
-        "bad": "Broneeringuga läks midagi valesti. Palun proovi uuesti.",
-        "no_upcoming": "Eelseisvaid broneeringuid pole. Vajuta „{book}“, et aeg panna.",
-        "cancelled": "Tühistatud",
+        "mon": ["jaanuar", "veebruar", "märts", "aprill", "mai", "juuni", "juuli", "august", "september", "oktoober", "november", "detsember"],
+        "datefmt": "{wd}, {d}. {m}", "at": "{day} kell {time}", "what": "{svc}, meister {pro}", "min": "min",
+        "c_pending": "⏳ Päring saadetud", "c_confirmed": "✅ Aeg on broneeritud", "c_declined": "😕 See aeg ei sobinud",
+        "c_cancelled": "Broneering tühistatud", "c_moved": "Viidud teisele ajale", "c_moved_new": "🔁 Aeg muudetud",
+        "tail_pending": "Salong kinnitab peagi — anname kohe teada.",
+        "tail_confirmed": "Tuletame meelde päev enne ja 2 tundi enne visiiti.",
+        "confirmed_push": "✅ <b>Salong kinnitas broneeringu</b>\n{when}, {svc}.\nOotame sind!",
+        "declined_push": "😕 <b>See aeg ei sobinud</b>\nSalong ei saa sind vastu võtta {when}. Vali teine aeg — nupp „{book}“ all 👇",
+        "slot_gone": "😕 Keegi võttis selle aja just ära. Vali teine — nupp „{book}“ all.",
+        "bad": "Päringut ei õnnestunud saata. Proovi uuesti — nupp „{book}“ all.",
+        "no_upcoming": "Sul pole veel broneeringuid. Vajuta all „{book}“ 👇",
+        "cancel_q": "Kas tühistada broneering ({when})?",
+        "cancelled_toast": "Tühistatud",
         "too_late": "Visiidini on alla 2 tunni. Tühistamiseks helista: {phone}",
-        "not_yours": "See pole sinu broneering", "owner_only": "Ainult omanikule", "already": "Juba töödeldud",
-        "confirmed_msg": "Broneering kinnitatud. Ootame sind! ✂️",
-        "declined_msg": "Kahjuks see aeg ei sobi. Palun vali teine.",
-        "moved": "Vana broneering on tühistatud. Vali uus aeg all oleva nupuga 👇",
-        "rem24": "⏰ Meeldetuletus: sul on aeg homme", "rem2": "⏰ Ootame sind 2 tunni pärast",
+        "not_yours": "See pole sinu broneering", "owner_only": "Ainult omanikule", "already": "Juba tehtud",
+        "move_hint": "Vali uus aeg — nupp „{book}“ all 👇\nPraegune broneering ({when}) tühistatakse ise, kui uue valid.",
+        "rem24": "⏰ <b>Meeldetuletus: {when}</b>\n{what}\n📍 {addr}\n\nKui plaanid muutusid, muuda või tühista broneering 👇",
+        "rem2": "⏰ <b>Ootame sind {when}</b>\n{what}\n📍 {addr}",
         "rate_q": "Kuidas visiit salongis {shop} läks? Pane hinne 👇",
         "rate_good": "Aitäh! 🙏 Kas jätaksid Google'isse paar sõna? See aitab meid väga.",
         "rate_bad": "Kahju, et kõik ei meeldinud. Kirjuta, mis läks valesti — seda näeb ainult omanik.",
-        "fb_thanks": "Aitäh, omanik sai su sõnumi.",
-        "winback": "{first}, pole ammu näinud! Aeg soengut värskendada? ✂️\nBroneeri salongi {shop} all oleva nupuga 👇",
-        "info": "<b>{shop}</b>\n📍 {addr}\n📞 {phone}\n🕒 {hours}", "closed": "suletud",
-        "fwd_ok": "Edastasime sõnumi salongile. Vastus tuleb siia 👌",
+        "fb_thanks": "Aitäh! Omanik sai su sõnumi.",
+        "winback": "{first}, pole ammu näinud! Aeg soengut värskendada? ✂️\nBroneeri salongi {shop} — nupp „{book}“ all 👇",
+        "info": "<b>{shop}</b>\n📍 {addr}\n📞 {phone}\n🕒 {hours}", "closed": "suletud", "prices": "Hinnad",
+        "faq_tail": "Kui küsimus on muu, vastab salong siin.",
+        "fwd_ok": "Edastasime küsimuse salongile — vastus tuleb siia 👌",
         "sent": "✉️ Saadetud kliendile", "from_shop": "💬 <b>{shop}</b>:",
         "lang_pick": "Vali keel", "lang_set": "Valmis ✅",
-        "demo_owner_sees": "👀 <b>Just seda saab samal hetkel salongi omanik.</b> Vajuta „Kinnita“:",
-        "demo_rem": "🧪 <i>Demo: sellise meeldetuletuse saab klient 2 tundi enne visiiti (ja veel ühe päev enne):</i>",
-        "demo_rate": "🧪 <i>Demo: pärast visiiti küsib bot hinnet. 4–5 tärni → klienti kutsutakse Google'isse arvustust jätma, 1–3 → kaebus läheb ainult omanikule, mitte internetti. Proovi:</i>",
-        "demo_winback": "🧪 <i>Demo: kui klient pole {days} päeva jooksul uuesti broneerinud, tuletab bot end ise meelde:</i>",
-        "demo_end": "See ongi kogu tsükkel 🙂\n\nTahad sellist botti oma salongile? Sinu teenused, meistrid ja hinnad, seadistus 1–2 päevaga, esimesed 2 nädalat tasuta.\n👉 Kirjuta: {contact}",
-        "demo_fb": "🧪 <i>Demo: seda sõnumit näeb ainult omanik:</i>",
-        "owner_hello": "Omaniku režiim 👇\n• „{add}“ — lisa telefoni teel või kohapeal tulnud klient\n• „{off}“ — sulge meistri päev\n• Vasta edastatud kliendi sõnumile — vastus läheb talle botti",
+        "demo_owner": "👀 <b>Nii näeb seda salongi omanik:</b>",
+        "demo_owner_tap": "Vajuta „{confirm}“ 👇",
+        "demo_owner_done": "✅ Kinnitatud — klient sai kohe teate.",
+        "demo_rem": "🧪 <i>2 tundi enne visiiti saab klient:</i>",
+        "demo_rate": "🧪 <i>Pärast visiiti küsib bot hinnet. Pane 5 — või 2, et näha, mis juhtub:</i>",
+        "demo_good": "🧪 <i>Nii jõuavad rahulolevad kliendid sinu Google'i arvustustesse.</i>",
+        "demo_bad": "🧪 <i>Seda nägi ainult omanik — internetti ei jõudnud midagi:</i>",
+        "demo_end": "🧪 <i>Ja viimane: kui klient pole {days} päeva jooksul uuesti broneerinud, kirjutab bot talle ise:</i>\n<blockquote>{winback}</blockquote>\n\nSee ongi kogu tsükkel 🙂\nTahad sellist botti oma salongile? Sinu teenused, meistrid ja hinnad, seadistus 1–2 päevaga, 2 nädalat tasuta.",
+        "demo_contact": "👉 Kirjuta: {contact}",
+        "owner_hello": "<b>Omaniku režiim</b> 👇\n• „{add}“ — lisa klient, kes helistas või tuli ise\n• „{off}“ — sulge päev\n• Kliendile vastamiseks vasta lihtsalt tema sõnumile",
         "client_hello": "Kliendi režiim 👇",
-        "new_booking": "🔔 Uus broneering", "owner_added": "✅ Broneering lisatud",
-        "cust_cancelled": "🚫 Klient tühistas broneeringu",
-        "sched_empty": "{day}: broneeringuid veel pole.", "sched_head": "{day}: {n} broneer. · {sum}",
+        "o_new": "🔔 Uus broneering", "o_added": "✅ Broneering lisatud", "o_cancelled": "🚫 Klient tühistas broneeringu",
+        "o_moved": "🔁 Klient muutis aega (oli: {old})",
+        "o_st_confirmed": "✅ Kinnitatud", "o_st_declined": "❌ Tagasi lükatud", "o_st_cancelled": "🚫 Tühistatud", "o_st_moved": "🔁 Aeg muudetud",
+        "sched_empty": "{day}: broneeringuid veel pole.", "sched_head": "{day}: {n} broneer., {sum}",
         "week_empty": "Järgmise 7 päeva jooksul broneeringuid pole.",
         "off_pick": "Millise päeva sulgeda? Vajuta kuupäeval.", "off_who": "Kes ei tööta: {day}?",
         "everyone": "Kogu salong",
@@ -196,67 +212,74 @@ T = {
         "reply_hint": "↩️ Vasta sellele sõnumile — klient saab vastuse botis.",
         "masked": "Klient",
         "stats": "📊 <b>Viimased 30 päeva</b>\nBroneeringuid: {n}\nKäive: {rev}\nTühistamisi: {canc}\nKliente: {clients} (tulid tagasi: {ret})\nKeskmine hinne: {avg}\n\n🌙 Broneeriti väljaspool tööaega: <b>{night}</b> — varem oleksid need olnud vastamata kõned.",
-        "cmd_start": "Alusta", "cmd_my": "Minu broneeringud", "cmd_lang": "Keel",
+        "cmd_start": "Broneeri", "cmd_my": "Minu broneeringud", "cmd_lang": "Keel",
         "cmd_today": "Tänased broneeringud", "cmd_tomorrow": "Homsed broneeringud", "cmd_week": "Nädal",
         "cmd_off": "Sulge päev", "cmd_stats": "Statistika",
-        "about": "Broneeri aeg salongis {shop}: vali teenus, meister ja sobiv aeg 20 sekundiga. Kinnitus ja meeldetuletus tulevad siia.",
-        "about_short": "Broneeri aeg salongis {shop} 20 sekundiga",
+        "about": "Broneeri aeg salongis {shop}: vali teenus, meister ja sobiv aeg alla minutiga. Kinnitus ja meeldetuletused tulevad siia.",
+        "about_short": "Broneeri aeg salongis {shop}",
         "owner_help": "Ei saanud aru 🙂 Kasuta all olevaid nuppe.",
     },
     "en": {
-        "welcome": "Hi {first}! 👋\n\nThis is online booking for <b>{shop}</b>.\nTap “{book}” below to pick a service, a specialist and a time. It takes about 20 seconds.",
-        "demo_intro": "🧪 <b>This is a demo</b> of a booking bot for salons and barbershops.\nBook like a normal client: you'll see what the owner gets at that moment, and a few seconds later the reminder and the review request.",
-        "btn_book": "✂️ Book", "btn_my": "📋 My bookings", "btn_info": "📍 Contacts",
+        "welcome": "Hi {first}! 👋\nThis is online booking for <b>{shop}</b>.\n\nTap “{book}” below. It takes less than a minute.",
+        "demo_welcome": "Hi {first}! 👋\nThis is a <b>demo</b> of online booking for salons.\n\nBook like a normal client with the “{book}” button below. You'll see what the owner gets at the same moment.",
+        "placeholder": "Ask the salon anything…",
+        "btn_book": "✂️ Book", "btn_my": "📋 My bookings", "btn_info": "📍 Address and hours",
         "btn_owner_view": "👀 Owner view", "btn_client_view": "👤 Client view",
         "btn_add": "➕ Add a client", "btn_today": "📅 Today", "btn_tomorrow": "📅 Tomorrow",
         "btn_week": "🗓 Week", "btn_off": "⛔ Day off", "btn_stats": "📊 Stats",
         "btn_confirm": "✅ Confirm", "btn_decline": "❌ Decline",
-        "btn_cancel": "Cancel", "btn_move": "Change time", "btn_review": "⭐ Leave a review",
-        "today": "Today", "tomorrow": "Tomorrow",
+        "btn_cancel": "Cancel", "btn_move": "Change time", "btn_yes_cancel": "Yes, cancel", "btn_keep": "No, keep it",
+        "btn_calendar": "📅 Add to calendar", "btn_route": "📍 Directions", "btn_review": "⭐ Leave a review",
+        "today": "today", "tomorrow": "tomorrow",
         "wd": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-        "mon": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-        "datefmt": "{wd} {d} {m}", "min": "min",
-        "st_pending": "⏳ Waiting for confirmation", "st_confirmed": "✅ Confirmed",
-        "st_declined": "❌ Declined", "st_cancelled": "🚫 Cancelled",
-        "received": "Booking received 🎉",
-        "tail_pending": "We'll confirm shortly and remind you the day before and 2 hours before.",
-        "tail_auto": "You're booked. We'll remind you the day before and 2 hours before.",
-        "anything": "Anything else? 👇",
-        "slot_gone": "😕 Someone just took that time. Please pick another one.",
-        "bad": "Something looked off with that booking. Please try again.",
-        "no_upcoming": "You have no upcoming bookings. Tap “{book}” to make one.",
-        "cancelled": "Cancelled",
+        "mon": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+        "datefmt": "{wd} {d} {m}", "at": "{day} at {time}", "what": "{svc} with {pro}", "min": "min",
+        "c_pending": "⏳ Request sent", "c_confirmed": "✅ You're booked", "c_declined": "😕 That time didn't work",
+        "c_cancelled": "Booking cancelled", "c_moved": "Moved to another time", "c_moved_new": "🔁 Booking moved",
+        "tail_pending": "The salon will confirm shortly and we'll message you right away.",
+        "tail_confirmed": "We'll remind you the day before and 2 hours before.",
+        "confirmed_push": "✅ <b>The salon confirmed your booking</b>\n{when}, {svc}.\nSee you there!",
+        "declined_push": "😕 <b>That time didn't work</b>\nThe salon can't take you {when}. Pick another time with the “{book}” button below 👇",
+        "slot_gone": "😕 Someone just took that time. Pick another one with the “{book}” button below.",
+        "bad": "The request didn't go through. Try again with the “{book}” button below.",
+        "no_upcoming": "You have no bookings yet. Tap “{book}” below 👇",
+        "cancel_q": "Cancel your booking {when}?",
+        "cancelled_toast": "Booking cancelled",
         "too_late": "Less than 2 hours left. To cancel, please call {phone}",
-        "not_yours": "Not your booking", "owner_only": "Owner only", "already": "Already handled",
-        "confirmed_msg": "Your booking is confirmed. See you there! ✂️",
-        "declined_msg": "Sorry, we can't take this time. Please choose another one.",
-        "moved": "Your old booking is cancelled. Pick a new time with the button below 👇",
-        "rem24": "⏰ Reminder: your appointment is tomorrow", "rem2": "⏰ See you in 2 hours",
+        "not_yours": "Not your booking", "owner_only": "Owner only", "already": "Already done",
+        "move_hint": "Pick a new time with the “{book}” button below 👇\nYour current booking ({when}) is cancelled automatically once you choose.",
+        "rem24": "⏰ <b>Reminder: {when}</b>\n{what}\n📍 {addr}\n\nIf your plans changed, move or cancel it here 👇",
+        "rem2": "⏰ <b>See you {when}</b>\n{what}\n📍 {addr}",
         "rate_q": "How was your visit to {shop}? Tap a rating 👇",
         "rate_good": "Thank you! 🙏 Would you leave a few words on Google? It really helps us.",
         "rate_bad": "Sorry it wasn't perfect. Tell us what went wrong. Only the owner will see it.",
-        "fb_thanks": "Thank you, the owner got your message.",
-        "winback": "{first}, it's been a while! Time for a fresh cut? ✂️\nBook at {shop} with the button below 👇",
-        "info": "<b>{shop}</b>\n📍 {addr}\n📞 {phone}\n🕒 {hours}", "closed": "closed",
-        "fwd_ok": "We passed your message to the salon. The answer will come here 👌",
+        "fb_thanks": "Thank you! The owner got your message.",
+        "winback": "{first}, it's been a while! Time for a fresh cut? ✂️\nBook at {shop} with the “{book}” button below 👇",
+        "info": "<b>{shop}</b>\n📍 {addr}\n📞 {phone}\n🕒 {hours}", "closed": "closed", "prices": "Prices",
+        "faq_tail": "If your question is about something else, the salon will answer here.",
+        "fwd_ok": "We passed your question to the salon. The answer will come here 👌",
         "sent": "✉️ Sent to the client", "from_shop": "💬 <b>{shop}</b>:",
         "lang_pick": "Choose a language", "lang_set": "Done ✅",
-        "demo_owner_sees": "👀 <b>This is what the salon owner gets at this moment.</b> Tap “Confirm”:",
-        "demo_rem": "🧪 <i>Demo: the client gets this reminder 2 hours before the visit (and one the day before):</i>",
-        "demo_rate": "🧪 <i>Demo: after the visit the bot asks for a rating. 4–5 stars → the client is invited to review you on Google, 1–3 → the complaint goes only to the owner, not the internet. Try it:</i>",
-        "demo_winback": "🧪 <i>Demo: if the client hasn't booked again in {days} days, the bot reminds them:</i>",
-        "demo_end": "That's the whole cycle 🙂\n\nWant this for your salon? Your services, staff and prices, set up in 1–2 days, first 2 weeks free.\n👉 Message me: {contact}",
-        "demo_fb": "🧪 <i>Demo: only the owner sees this message:</i>",
-        "owner_hello": "Owner mode 👇\n• “{add}”: add a phone or walk-in client\n• “{off}”: close a day for someone\n• Reply to a forwarded client message and the answer goes to them in the bot",
+        "demo_owner": "👀 <b>This is what the salon owner sees:</b>",
+        "demo_owner_tap": "Tap “{confirm}” 👇",
+        "demo_owner_done": "✅ Confirmed. The client got a message right away.",
+        "demo_rem": "🧪 <i>2 hours before the visit the client gets:</i>",
+        "demo_rate": "🧪 <i>After the visit the bot asks for a rating. Tap 5, or 2 to see what happens:</i>",
+        "demo_good": "🧪 <i>This is how happy clients end up in your Google reviews.</i>",
+        "demo_bad": "🧪 <i>Only the owner saw this. Nothing went public:</i>",
+        "demo_end": "🧪 <i>One more thing: if a client hasn't booked again in {days} days, the bot writes to them:</i>\n<blockquote>{winback}</blockquote>\n\nThat's the whole cycle 🙂\nWant this for your salon? Your services, staff and prices, set up in 1–2 days, 2 weeks free.",
+        "demo_contact": "👉 Message me: {contact}",
+        "owner_hello": "<b>Owner mode</b> 👇\n• “{add}”: add someone who called or walked in\n• “{off}”: close a day\n• To answer a client, just reply to their message",
         "client_hello": "Client mode 👇",
-        "new_booking": "🔔 New booking", "owner_added": "✅ Booking added",
-        "cust_cancelled": "🚫 Client cancelled",
-        "sched_empty": "{day}: no bookings yet.", "sched_head": "{day}: {n} bookings · {sum}",
+        "o_new": "🔔 New booking", "o_added": "✅ Booking added", "o_cancelled": "🚫 Client cancelled",
+        "o_moved": "🔁 Client moved their booking (was: {old})",
+        "o_st_confirmed": "✅ Confirmed", "o_st_declined": "❌ Declined", "o_st_cancelled": "🚫 Cancelled", "o_st_moved": "🔁 Moved",
+        "sched_empty": "{day}: no bookings yet.", "sched_head": "{day}: {n} bookings, {sum}",
         "week_empty": "No bookings in the next 7 days.",
-        "off_pick": "Which day do you want to close? Tap a date.", "off_who": "Who is off on {day}?",
+        "off_pick": "Which day do you want to close? Tap a date.", "off_who": "Who is off {day}?",
         "everyone": "Whole salon",
         "off_done": "⛔ {day}: {who} off. Nobody can book that time now.",
-        "off_warn": "⚠️ There are already bookings that day, let these clients know:",
+        "off_warn": "⚠️ There are already bookings that day. Let these clients know:",
         "off_list": "Closed days (tap to reopen):", "off_removed": "Day reopened",
         "day_off": "day off",
         "digest": "☀️ Good morning! Today's bookings:",
@@ -266,11 +289,11 @@ T = {
         "reply_hint": "↩️ Reply to this message and the client gets your answer in the bot.",
         "masked": "Client",
         "stats": "📊 <b>Last 30 days</b>\nBookings: {n}\nRevenue: {rev}\nCancelled: {canc}\nClients: {clients} (came back: {ret})\nAverage rating: {avg}\n\n🌙 Booked outside working hours: <b>{night}</b>. Those used to be missed calls.",
-        "cmd_start": "Start", "cmd_my": "My bookings", "cmd_lang": "Language",
+        "cmd_start": "Book", "cmd_my": "My bookings", "cmd_lang": "Language",
         "cmd_today": "Today's bookings", "cmd_tomorrow": "Tomorrow's bookings", "cmd_week": "Week",
         "cmd_off": "Close a day", "cmd_stats": "Stats",
-        "about": "Book {shop} online: pick a service, a specialist and a time in 20 seconds. Confirmation and reminders arrive here.",
-        "about_short": "Book {shop} in 20 seconds",
+        "about": "Book {shop} online: pick a service, a specialist and a time in under a minute. Confirmation and reminders arrive here.",
+        "about_short": "Book {shop} online",
         "owner_help": "Didn't get that 🙂 Please use the buttons below.",
     },
 }
@@ -278,10 +301,22 @@ LANG_NAMES = {"ru": "🇷🇺 Русский", "et": "🇪🇪 Eesti", "en": "�
 BUTTON_KEYS = ["btn_my", "btn_info", "btn_owner_view", "btn_client_view", "btn_today",
                "btn_tomorrow", "btn_week", "btn_off", "btn_stats"]
 ACTIONS = {T[l][k]: k for l in T for k in BUTTON_KEYS}
+ACTIONS.update({"📍 Location": "btn_info", "📍 Contacts": "btn_info", "📍 Контакты": "btn_info", "📍 Kontakt": "btn_info"})
+
+# words that make a client message a question we can answer straight away
+FAQ_WORDS = {
+    "prices": ("цен", "стоит", "стоимост", "прайс", "сколько", "hind", "hinna", "maksab", "kui palju", "price",
+               "cost", "how much"),
+    "hours": ("работает", "работаете", "часы работы", "открыт", "график", "до скольки", "во сколько", "выходн",
+              "lahti", "avatud", "tööaeg", "kinni", "mis kell", "open", "hours", "closing"),
+    "address": ("адрес", "где ", "где?", "добрат", "находит", "aadress", "kus ", "kus?", "asukoht", "asute",
+                "address", "where", "location"),
+}
 
 
 def t(lang, key, **kw):
-    s = T.get(lang, T["en"]).get(key, T["en"].get(key, key))
+    s = (CFG.get("bot_texts", {}).get(lang, {}).get(key) or T.get(lang, T["en"]).get(key)
+         or T["en"].get(key, key))
     return s.format(**kw) if kw else s
 
 
@@ -291,8 +326,21 @@ def L(v, lang):
     return v
 
 
+def cap(s: str) -> str:
+    return s[:1].upper() + s[1:]
+
+
 def money(x) -> str:
     return f"{CFG.get('currency', '€')}{x:g}"
+
+
+def sname(sid, lang) -> str:
+    s = SERVICES.get(sid)
+    return L(s["name"], lang) if s else sid
+
+
+def pname(pid) -> str:
+    return PROS[pid]["name"] if pid in PROS else pid
 
 
 # ---------------------------------------------------------------- database
@@ -304,13 +352,18 @@ CREATE TABLE IF NOT EXISTS bookings(
     service TEXT, pro TEXT, day TEXT, time TEXT, minutes INTEGER, price REAL,
     status TEXT DEFAULT 'pending', source TEXT DEFAULT 'client', created TEXT,
     r24 INTEGER DEFAULT 0, r2 INTEGER DEFAULT 0, review INTEGER DEFAULT 0,
-    winback INTEGER DEFAULT 0, rating INTEGER);
+    winback INTEGER DEFAULT 0, rating INTEGER, cmsg INTEGER, omsg INTEGER, moved_from INTEGER);
 CREATE UNIQUE INDEX IF NOT EXISTS slot_active ON bookings(pro, day, time)
     WHERE status IN ('pending','confirmed');
 CREATE TABLE IF NOT EXISTS blocks(id INTEGER PRIMARY KEY, pro TEXT, day TEXT, by INTEGER, created TEXT);
-CREATE TABLE IF NOT EXISTS users(user_id INTEGER PRIMARY KEY, lang TEXT, first TEXT, username TEXT, mode TEXT);
+CREATE TABLE IF NOT EXISTS users(user_id INTEGER PRIMARY KEY, lang TEXT, first TEXT, username TEXT, mode TEXT,
+    name TEXT, phone TEXT);
 CREATE TABLE IF NOT EXISTS msgs(owner_msg_id INTEGER PRIMARY KEY, user_id INTEGER);
 """)
+for _table, _col, _type in (("users", "name", "TEXT"), ("users", "phone", "TEXT"), ("bookings", "cmsg", "INTEGER"),
+                           ("bookings", "omsg", "INTEGER"), ("bookings", "moved_from", "INTEGER")):
+    if _col not in {r[1] for r in DB.execute(f"PRAGMA table_info({_table})")}:
+        DB.execute(f"ALTER TABLE {_table} ADD COLUMN {_col} {_type}")
 DB.commit()
 ACTIVE = "('pending','confirmed')"
 
@@ -322,6 +375,10 @@ def get(bid):
 def set_fields(bid, **kw):
     DB.execute(f"UPDATE bookings SET {','.join(k + '=?' for k in kw)} WHERE id=?", (*kw.values(), bid))
     DB.commit()
+
+
+def is_active(b) -> bool:
+    return b["status"] in ("pending", "confirmed")
 
 
 # ---------------------------------------------------------------- time and availability
@@ -364,13 +421,16 @@ def demo_busy(pro, day, idx) -> bool:
     return hashlib.md5(f"{pro}{day}{idx // 2}".encode()).digest()[0] < 76
 
 
-def occupied(pro: str, day: str) -> set:
+def occupied(pro: str, day: str, exclude=None) -> set:
     d = date.fromisoformat(day)
     hrs = hours_for(d)
     if not hrs or DB.execute("SELECT 1 FROM blocks WHERE day=? AND pro IN (?, '*')", (day, pro)).fetchone():
         return set(ALL_SLOTS)
     occ = set()
-    for b in DB.execute(f"SELECT time, minutes FROM bookings WHERE pro=? AND day=? AND status IN {ACTIVE}", (pro, day)):
+    for b in DB.execute(f"SELECT id, time, minutes FROM bookings WHERE pro=? AND day=? AND status IN {ACTIVE}",
+                        (pro, day)):
+        if b["id"] == exclude:
+            continue
         s = to_min(b["time"]) // STEP
         occ.update(range(s, s + math.ceil(b["minutes"] / STEP)))
     if DEMO:
@@ -378,17 +438,17 @@ def occupied(pro: str, day: str) -> set:
     return occ
 
 
-def fits(pro: str, day: str, time_s: str, minutes: int) -> bool:
+def fits(pro: str, day: str, time_s: str, minutes: int, exclude=None) -> bool:
     hrs = hours_for(date.fromisoformat(day))
     s = to_min(time_s)
     if not hrs or s % STEP or s < hrs[0] or s + minutes > hrs[1]:
         return False
-    occ = occupied(pro, day)
+    occ = occupied(pro, day, exclude)
     return all((s + k * STEP) // STEP not in occ and not in_break(s + k * STEP)
                for k in range(math.ceil(minutes / STEP)))
 
 
-def taken_param() -> str:
+def taken_param(exclude=None) -> str:
     """Occupied slots for the next 15 days as pro~YYYYMMDD~hexbitmask, joined with dots."""
     out = []
     for i in range(15):
@@ -396,13 +456,13 @@ def taken_param() -> str:
         if not hours_for(d):
             continue
         for p in PROS:
-            mask = sum(1 << j for j in occupied(p, d.isoformat()))
+            mask = sum(1 << j for j in occupied(p, d.isoformat(), exclude))
             if mask:
                 out.append(f"{p}~{d.strftime('%Y%m%d')}~{mask:x}")
     return ".".join(out)
 
 
-# ---------------------------------------------------------------- users and keyboards
+# ---------------------------------------------------------------- users
 def remember(u) -> bool:
     new = DB.execute("SELECT 1 FROM users WHERE user_id=?", (u.id,)).fetchone() is None
     if new:
@@ -443,14 +503,36 @@ def who(uid=None, name=None, username=None) -> str:
     return esc(name or "?") + (f" (@{esc(username)})" if username else "")
 
 
-def webapp_url(lang, owner=False) -> str:
-    q = {"lang": lang, "t": taken_param()}
+# ---------------------------------------------------------------- links and keyboards
+def webapp_url(lang, uid=None, owner=False, move=None) -> str:
+    q = {"lang": lang, "t": taken_param(exclude=move["id"] if move else None)}
     if owner:
         q["owner"] = "1"
+    elif uid:
+        r = urow(uid)
+        if r and (r["name"] or r["first"]):
+            q["nm"] = r["name"] or r["first"]
+        if r and r["phone"]:
+            q["ph"] = r["phone"]
+    if move:
+        q.update(move=move["id"], svc=move["service"], pro=move["pro"])
     return f"{WEBAPP_URL}?{urlencode(q)}"
 
 
-def kb(uid, lang=None):
+def route_url() -> str:
+    return CFG.get("maps_url") or "https://www.google.com/maps/search/?api=1&query=" + quote(CFG["address"])
+
+
+def gcal_url(b, lang) -> str:
+    st = starts_at(b)
+    en = st + timedelta(minutes=b["minutes"])
+    return "https://calendar.google.com/calendar/render?" + urlencode({
+        "action": "TEMPLATE", "text": f"{sname(b['service'], lang)}, {CFG['shop']}",
+        "dates": f"{st:%Y%m%dT%H%M%S}/{en:%Y%m%dT%H%M%S}", "ctz": CFG.get("timezone", "Europe/Tallinn"),
+        "location": CFG["address"], "details": f"{pname(b['pro'])}, {CFG.get('phone', '')}"})
+
+
+def kb(uid, lang=None, move=None):
     lang = lang or lang_of(uid)
     B = KeyboardButton
     if owner_view(uid):
@@ -458,12 +540,30 @@ def kb(uid, lang=None):
                 [B(t(lang, "btn_today")), B(t(lang, "btn_tomorrow")), B(t(lang, "btn_week"))],
                 [B(t(lang, "btn_off")), B(t(lang, "btn_stats"))],
                 [B(t(lang, "btn_client_view"))]]
-    else:
-        rows = [[B(t(lang, "btn_book"), web_app=WebAppInfo(webapp_url(lang)))],
-                [B(t(lang, "btn_my")), B(t(lang, "btn_info"))]]
-        if can_manage(uid):
-            rows.append([B(t(lang, "btn_owner_view"))])
-    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
+        return ReplyKeyboardMarkup(rows, resize_keyboard=True, is_persistent=True)
+    rows = [[B(t(lang, "btn_book"), web_app=WebAppInfo(webapp_url(lang, uid, move=move)))],
+            [B(t(lang, "btn_my")), B(t(lang, "btn_info"))]]
+    if can_manage(uid):
+        rows.append([B(t(lang, "btn_owner_view"))])
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True, is_persistent=True,
+                               input_field_placeholder=t(lang, "placeholder"))
+
+
+def client_buttons(b, lang):
+    if not is_active(b):
+        return None
+    return Kb([[Btn(t(lang, "btn_calendar"), url=gcal_url(b, lang)), Btn(t(lang, "btn_route"), url=route_url())],
+               [Btn(t(lang, "btn_move"), callback_data=f"mv:{b['id']}"),
+                Btn(t(lang, "btn_cancel"), callback_data=f"cx:{b['id']}")]])
+
+
+def owner_buttons(b, lang):
+    return Kb([[Btn(t(lang, "btn_confirm"), callback_data=f"ok:{b['id']}"),
+                Btn(t(lang, "btn_decline"), callback_data=f"no:{b['id']}")]])
+
+
+def stars(b):
+    return Kb([[Btn(f"{n}⭐", callback_data=f"rate:{b['id']}:{n}") for n in range(1, 6)]])
 
 
 # ---------------------------------------------------------------- formatting
@@ -476,26 +576,55 @@ def nice_day(day: str, lang) -> str:
     return t(lang, "datefmt", wd=t(lang, "wd")[d.weekday()], d=d.day, m=t(lang, "mon")[d.month - 1])
 
 
+def when_text(b, lang) -> str:
+    return t(lang, "at", day=nice_day(b["day"], lang), time=b["time"])
+
+
+def what_text(b, lang) -> str:
+    return t(lang, "what", svc=f"<b>{esc(sname(b['service'], lang))}</b>", pro=esc(pname(b["pro"])))
+
+
+def client_card(b, lang, title=None, tail=None) -> str:
+    lines = [f"<b>{title or t(lang, 'c_' + b['status'])}</b>", "",
+             "✂️ " + what_text(b, lang),
+             (f"📅 {cap(when_text(b, lang))}, {b['minutes']} {t(lang, 'min')}" if is_active(b)
+              else f"📅 <s>{cap(when_text(b, lang))}, {b['minutes']} {t(lang, 'min')}</s>"),
+             f"📍 {esc(CFG['address'])}",
+             f"💶 {money(b['price'])}"]
+    if tail:
+        lines += ["", tail]
+    return "\n".join(lines)
+
+
 def client_label(b, viewer, lang) -> str:
     if DEMO and viewer != OWNER and b["user_id"] != viewer:
         return t(lang, "masked")  # demo visitors never see each other's details
-    return esc(b["name"]) + (f" · {esc(b['phone'])}" if b["phone"] else "")
+    return esc(b["name"]) + (f", {esc(b['phone'])}" if b["phone"] else "")
 
 
-def card(b, lang, title=None, viewer=None) -> str:
-    s = SERVICES[b["service"]]
+def owner_card(b, lang, viewer, title=None, status=True) -> str:
     lines = [f"<b>{title}</b>", ""] if title else []
-    lines += [f"✂️ <b>{esc(L(s['name'], lang))}</b> · {esc(PROS[b['pro']]['name'])}",
-              f"📅 {nice_day(b['day'], lang)}, {b['time']}–{hhmm(to_min(b['time']) + b['minutes'])}",
-              f"💶 {money(b['price'])}"]
-    if viewer is None:
-        lines.append(f"📍 {esc(CFG['address'])}")
-    else:
-        lines.append(f"👤 {client_label(b, viewer, lang)}")
-        if b["note"]:
-            lines.append(f"💬 {esc(b['note'])}")
-    lines += ["", f"{t(lang, 'st_' + b['status'])} · #{b['id']}"]
+    lines += ["✂️ " + what_text(b, lang),
+              f"📅 {cap(nice_day(b['day'], lang))}, {b['time']}–{hhmm(to_min(b['time']) + b['minutes'])}",
+              f"👤 {client_label(b, viewer, lang)}"]
+    if b["note"]:
+        lines.append(f"💬 {esc(b['note'])}")
+    lines.append(f"💶 {money(b['price'])}")
+    if status and b["status"] != "pending":
+        lines += ["", t(lang, "o_st_" + b["status"])]
     return "\n".join(lines)
+
+
+def owner_title(b, lang) -> str:
+    old = get(b["moved_from"]) if b["moved_from"] else None
+    return t(lang, "o_moved", old=when_text(old, lang)) if old else t(lang, "o_new")
+
+
+def demo_owner_text(b, lang, viewer) -> str:
+    foot = {"pending": t(lang, "demo_owner_tap", confirm=t(lang, "btn_confirm")),
+            "confirmed": t(lang, "demo_owner_done")}.get(b["status"], t(lang, "o_st_" + b["status"]))
+    return (t(lang, "demo_owner") + "\n<blockquote>" + owner_card(b, lang, viewer, owner_title(b, lang), status=False)
+            + "</blockquote>\n" + foot)
 
 
 def hours_text(lang) -> str:
@@ -507,7 +636,17 @@ def hours_text(lang) -> str:
             groups[-1][1] = i
         else:
             groups.append([i, i, v])
-    return " · ".join((wd[a] if a == b else f"{wd[a]}–{wd[b]}") + " " + v for a, b, v in groups)
+    return ", ".join((wd[a] if a == b else f"{wd[a]}–{wd[b]}") + " " + v for a, b, v in groups)
+
+
+def prices_text(lang) -> str:
+    return "\n".join([f"<b>{t(lang, 'prices')}</b>"] + [
+        f"{esc(L(s['name'], lang))}: {money(s['price'])}, {s['min']} {t(lang, 'min')}" for s in CFG["services"]])
+
+
+def winback_text(uid, lang) -> str:
+    r = urow(uid)
+    return t(lang, "winback", first=esc((r and r["first"]) or ""), shop=esc(CFG["shop"]), book=t(lang, "btn_book"))
 
 
 async def send(bot, chat_id, text, **kw):
@@ -517,17 +656,44 @@ async def send(bot, chat_id, text, **kw):
         log.warning("send to %s failed: %s", chat_id, e)
 
 
+async def edit_client_card(bot, b, lang, title=None, tail=None):
+    if not b["cmsg"]:
+        return
+    try:
+        await bot.edit_message_text(client_card(b, lang, title, tail), chat_id=b["user_id"], message_id=b["cmsg"],
+                                    parse_mode=H, reply_markup=client_buttons(b, lang))
+    except Exception as e:
+        log.info("card edit skipped: %s", e)
+
+
+async def refresh_owner_card(bot, b):
+    """Re-render the owner's card for this booking (in demo it lives in the visitor's chat)."""
+    if not b["omsg"]:
+        return
+    chat = b["user_id"] if DEMO else OWNER
+    lang = lang_of(chat)
+    text = demo_owner_text(b, lang, chat) if DEMO else owner_card(b, lang, OWNER, owner_title(b, lang))
+    try:
+        await bot.edit_message_text(text, chat_id=chat, message_id=b["omsg"], parse_mode=H)
+    except Exception as e:
+        log.info("owner card edit skipped: %s", e)
+
+
+def hello_text(uid, lang, first) -> str:
+    if owner_view(uid):
+        return t(lang, "owner_hello", add=t(lang, "btn_add"), off=t(lang, "btn_off"))
+    return t(lang, "demo_welcome" if DEMO else "welcome", first=esc(first or ""), shop=esc(CFG["shop"]),
+             book=t(lang, "btn_book"))
+
+
 # ---------------------------------------------------------------- client side
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     u = update.effective_user
     new = remember(u)
     lang = lang_of(u.id)
-    text = t(lang, "welcome", first=esc(u.first_name or ""), shop=esc(CFG["shop"]), book=t(lang, "btn_book"))
-    if DEMO:
-        text = t(lang, "demo_intro") + "\n\n" + text
-        if new and OWNER and u.id != OWNER:
-            await send(ctx.bot, OWNER, t(lang_of(OWNER), "lead_open", who=who(u.id)))
-    await update.message.reply_text(text, parse_mode=H, reply_markup=kb(u.id, lang))
+    await update.message.reply_text(hello_text(u.id, lang, u.first_name), parse_mode=H, reply_markup=kb(u.id, lang))
+    if DEMO and new and OWNER and u.id != OWNER:
+        await send(ctx.bot, OWNER, t(lang_of(OWNER), "lead_open", who=who(u.id)))
 
 
 async def lang_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -538,13 +704,11 @@ async def lang_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def info(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    uid = update.effective_user.id
-    lang = lang_of(uid)
-    if CFG.get("lat"):
-        await ctx.bot.send_venue(update.effective_chat.id, CFG["lat"], CFG["lng"], CFG["shop"], CFG["address"])
+    lang = lang_of(update.effective_user.id)
     await update.message.reply_text(
         t(lang, "info", shop=esc(CFG["shop"]), addr=esc(CFG["address"]), phone=esc(CFG.get("phone", "")),
-          hours=hours_text(lang)), parse_mode=H, reply_markup=kb(uid, lang))
+          hours=hours_text(lang)) + "\n\n" + prices_text(lang),
+        parse_mode=H, reply_markup=Kb([[Btn(t(lang, "btn_route"), url=route_url())]]))
 
 
 async def my_bookings(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -557,17 +721,17 @@ async def my_bookings(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(t(lang, "no_upcoming", book=t(lang, "btn_book")), reply_markup=kb(uid, lang))
         return
     for b in rows:
-        await update.message.reply_text(card(b, lang), parse_mode=H, reply_markup=client_buttons(b, lang))
+        await update.message.reply_text(client_card(b, lang), parse_mode=H, reply_markup=client_buttons(b, lang))
 
 
-def client_buttons(b, lang):
-    return Kb([[Btn(t(lang, "btn_move"), callback_data=f"mv:{b['id']}"),
-                Btn(t(lang, "btn_cancel"), callback_data=f"cx:{b['id']}")]])
-
-
-def owner_buttons(b, lang):
-    return Kb([[Btn(t(lang, "btn_confirm"), callback_data=f"ok:{b['id']}"),
-                Btn(t(lang, "btn_decline"), callback_data=f"no:{b['id']}")]])
+async def on_contact(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """A client shared their number from the Mini App: keep it for this and future bookings."""
+    u, c = update.effective_user, update.message.contact
+    remember(u)
+    if c and c.user_id == u.id and c.phone_number:
+        p = c.phone_number.strip()
+        DB.execute("UPDATE users SET phone=? WHERE user_id=?", (p if p.startswith("+") else "+" + p, u.id))
+        DB.commit()
 
 
 async def web_app_data(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -575,6 +739,7 @@ async def web_app_data(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     remember(u)
     lang = lang_of(u.id)
     msg = update.effective_message
+    book = t(lang, "btn_book")
     try:
         d = json.loads(msg.web_app_data.data)
         by_owner = bool(d.get("owner")) and can_manage(u.id)
@@ -586,52 +751,77 @@ async def web_app_data(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         assert day <= today() + timedelta(days=60)
         name, phone = str(d["name"]).strip()[:60], str(d.get("phone", "")).strip()[:30]
         note = str(d.get("note", "")).strip()[:200]
+        if not phone and not by_owner:
+            r = urow(u.id)
+            phone = (r and r["phone"]) or ""
         assert len(name) > 1 and (phone or by_owner)
     except Exception:
-        await msg.reply_text(t(lang, "bad"), reply_markup=kb(u.id, lang))
+        await msg.reply_text(t(lang, "bad", book=book), reply_markup=kb(u.id, lang))
         return
 
+    old = None
+    if d.get("move") and not by_owner:
+        try:
+            o = get(int(d["move"]))
+        except (TypeError, ValueError):
+            o = None
+        if (o and o["user_id"] == u.id and o["source"] == "client" and is_active(o)
+                and starts_at(o) - now() >= timedelta(hours=2)):
+            old = o
+    exclude = old["id"] if old else None
     candidates = [d["pro"]] + ([p for p in PROS if p != d["pro"]] if d.get("any") else [])
-    pro = next((p for p in candidates if fits(p, d["date"], d["time"], svc["min"])), None)
+    pro = next((p for p in candidates if fits(p, d["date"], d["time"], svc["min"], exclude)), None)
     if not pro:
-        await msg.reply_text(t(lang, "slot_gone"), reply_markup=kb(u.id, lang))
+        await msg.reply_text(t(lang, "slot_gone", book=book), reply_markup=kb(u.id, lang))
         return
 
     left = when - now()
     quiet = by_owner or DEMO  # no automatic messages for phone clients or demo visitors
     status = "confirmed" if by_owner or CFG.get("auto_confirm") else "pending"
     try:
+        if old:
+            DB.execute("UPDATE bookings SET status='moved' WHERE id=?", (old["id"],))
         cur = DB.execute(
             "INSERT INTO bookings(user_id,name,phone,note,service,pro,day,time,minutes,price,status,source,created,"
-            "r24,r2,review,winback) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "r24,r2,review,winback,moved_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (u.id, name, phone, note, svc["id"], pro, d["date"], d["time"], svc["min"], svc["price"], status,
              "owner" if by_owner else "client", now().isoformat(timespec="seconds"),
              int(quiet or left < timedelta(hours=30)), int(quiet or left < timedelta(hours=3)),
-             int(quiet), int(quiet)))
+             int(quiet), int(quiet), exclude))
         DB.commit()
     except sqlite3.IntegrityError:
-        await msg.reply_text(t(lang, "slot_gone"), reply_markup=kb(u.id, lang))
+        DB.rollback()
+        await msg.reply_text(t(lang, "slot_gone", book=book), reply_markup=kb(u.id, lang))
         return
     b = get(cur.lastrowid)
 
     if by_owner:
-        await msg.reply_text(card(b, lang, t(lang, "owner_added"), viewer=u.id), parse_mode=H, reply_markup=kb(u.id, lang))
+        await msg.reply_text(owner_card(b, lang, u.id, t(lang, "o_added")), parse_mode=H, reply_markup=kb(u.id, lang))
         return
 
-    tail = t(lang, "tail_auto" if status == "confirmed" else "tail_pending")
-    await msg.reply_text(card(b, lang, t(lang, "received")) + "\n\n" + tail, parse_mode=H,
-                         reply_markup=client_buttons(b, lang))
-    await msg.reply_text(t(lang, "anything"), reply_markup=kb(u.id, lang))
+    DB.execute("UPDATE users SET name=?, phone=? WHERE user_id=?", (name, phone, u.id))
+    DB.commit()
+    if old:
+        old = get(old["id"])
+        await edit_client_card(ctx.bot, old, lang)
+        await refresh_owner_card(ctx.bot, old)
+    tail = t(lang, "tail_confirmed" if status == "confirmed" else "tail_pending")
+    m = await msg.reply_text(client_card(b, lang, t(lang, "c_moved_new") if old else None, tail), parse_mode=H,
+                             reply_markup=client_buttons(b, lang))
+    set_fields(b["id"], cmsg=m.message_id)
 
+    om = None
     if DEMO:
-        await send(ctx.bot, u.id, t(lang, "demo_owner_sees"))
-        await send(ctx.bot, u.id, card(b, lang, t(lang, "new_booking"), viewer=u.id), reply_markup=owner_buttons(b, lang))
+        om = await send(ctx.bot, u.id, demo_owner_text(b, lang, u.id),
+                        reply_markup=owner_buttons(b, lang) if status == "pending" else None)
         if OWNER and u.id != OWNER:
-            await send(ctx.bot, OWNER, t(lang_of(OWNER), "lead_book", who=who(u.id)) + f" · {esc(name)} {esc(phone)}")
+            await send(ctx.bot, OWNER, t(lang_of(OWNER), "lead_book", who=who(u.id)) + f": {esc(name)}, {esc(phone)}")
     elif OWNER:
         ol = lang_of(OWNER)
-        await send(ctx.bot, OWNER, card(b, ol, t(ol, "new_booking"), viewer=OWNER),
-                   reply_markup=owner_buttons(b, ol) if status == "pending" else None)
+        om = await send(ctx.bot, OWNER, owner_card(b, ol, OWNER, owner_title(b, ol)),
+                        reply_markup=owner_buttons(b, ol) if status == "pending" else None)
+    if om:
+        set_fields(b["id"], omsg=om.message_id)
 
 
 # ---------------------------------------------------------------- buttons
@@ -646,8 +836,8 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         DB.execute("UPDATE users SET lang=? WHERE user_id=?", (parts[1], uid))
         DB.commit()
         await q.answer()
-        await q.edit_message_text(t(parts[1], "lang_set"))
-        await send(ctx.bot, uid, t(parts[1], "anything"), reply_markup=kb(uid, parts[1]))
+        await q.edit_message_text(f"{LANG_NAMES.get(parts[1], parts[1])} ✅")
+        await send(ctx.bot, uid, hello_text(uid, parts[1], q.from_user.first_name), reply_markup=kb(uid, parts[1]))
         return
     if action in ("off", "offp", "offx"):
         return await day_off_button(q, ctx, parts, uid, lang)
@@ -657,22 +847,41 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.answer("?")
         return
 
-    if action in ("cx", "mv"):
+    if action in ("cx", "cxy", "cxn", "mv"):
         if uid != b["user_id"]:
             return await q.answer(t(lang, "not_yours"))
-        if b["status"] not in ("pending", "confirmed"):
-            return await q.answer(t(lang, "already"))
+        if action == "cxn":
+            await q.answer()
+            await q.edit_message_text(client_card(b, lang), parse_mode=H, reply_markup=client_buttons(b, lang))
+            return
+        if not is_active(b):
+            await q.answer(t(lang, "already"))
+            await q.edit_message_text(client_card(b, lang), parse_mode=H)
+            return
         if starts_at(b) - now() < timedelta(hours=2):
             return await q.answer(t(lang, "too_late", phone=CFG.get("phone", "")), show_alert=True)
+        if action == "mv":
+            await q.answer()
+            await send(ctx.bot, uid, t(lang, "move_hint", book=t(lang, "btn_book"), when=when_text(b, lang)),
+                       reply_markup=kb(uid, lang, move=b))
+            return
+        if action == "cx":  # ask first, so a stray tap doesn't cancel a visit
+            await q.answer()
+            await q.edit_message_text(
+                t(lang, "cancel_q", when=when_text(b, lang)),
+                reply_markup=Kb([[Btn(t(lang, "btn_yes_cancel"), callback_data=f"cxy:{b['id']}"),
+                                  Btn(t(lang, "btn_keep"), callback_data=f"cxn:{b['id']}")]]))
+            return
         set_fields(b["id"], status="cancelled")
         b = get(b["id"])
-        await q.answer(t(lang, "cancelled"))
-        await q.edit_message_text(card(b, lang), parse_mode=H)
-        if action == "mv":
-            await send(ctx.bot, uid, t(lang, "moved"), reply_markup=kb(uid, lang))
+        await q.answer(t(lang, "cancelled_toast"))
+        await q.edit_message_text(client_card(b, lang), parse_mode=H)
+        if b["cmsg"] and b["cmsg"] != q.message.message_id:
+            await edit_client_card(ctx.bot, b, lang)
+        await refresh_owner_card(ctx.bot, b)
         if OWNER and not DEMO:
             ol = lang_of(OWNER)
-            await send(ctx.bot, OWNER, card(b, ol, t(ol, "cust_cancelled"), viewer=OWNER))
+            await send(ctx.bot, OWNER, owner_card(b, ol, OWNER, t(ol, "o_cancelled"), status=False))
         return
 
     if action == "rate":
@@ -686,40 +895,41 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(t(lang, "rate_q", shop=esc(CFG["shop"])) + "\n\n" + "⭐" * n, parse_mode=H)
         if n >= 4:
             url = CFG.get("review_url")
-            await send(ctx.bot, uid, t(lang, "rate_good"),
+            await send(ctx.bot, uid, t(lang, "rate_good") + ("\n\n" + t(lang, "demo_good") if DEMO else ""),
                        reply_markup=Kb([[Btn(t(lang, "btn_review"), url=url)]]) if url else None)
             if DEMO:
-                demo_finale(ctx, uid, b["id"])
+                ctx.job_queue.run_once(demo_step, 6, data={"uid": uid, "bid": b["id"], "step": "end"})
         else:
             ctx.user_data["feedback_for"] = b["id"]
             await send(ctx.bot, uid, t(lang, "rate_bad"))
         return
 
     # owner: confirm / decline
-    if not (uid == OWNER or (DEMO and uid == b["user_id"])):
+    demo_self = DEMO and uid == b["user_id"]
+    if not (uid == OWNER or demo_self):
         return await q.answer(t(lang, "owner_only"))
     if b["status"] != "pending":
         return await q.answer(t(lang, "already"))
     new = "confirmed" if action == "ok" else "declined"
     set_fields(b["id"], status=new)
     b = get(b["id"])
-    await q.answer(t(lang, "st_" + new))
-    await q.edit_message_text(card(b, lang, t(lang, "new_booking"), viewer=uid), parse_mode=H)
+    await q.answer(t(lang, "o_st_" + new))
+    await q.edit_message_text(demo_owner_text(b, lang, uid) if demo_self else owner_card(b, lang, uid, owner_title(b, lang)),
+                              parse_mode=H)
     cl = lang_of(b["user_id"])
-    await send(ctx.bot, b["user_id"],
-               card(b, cl) + "\n\n" + t(cl, "confirmed_msg" if new == "confirmed" else "declined_msg"),
-               reply_markup=client_buttons(b, cl) if new == "confirmed" else kb(b["user_id"], cl))
-    if DEMO and new == "confirmed":
-        for delay, step in ((4, "rem"), (11, "rate")):
-            ctx.job_queue.run_once(demo_step, delay, data={"uid": b["user_id"], "bid": b["id"], "step": step})
+    await edit_client_card(ctx.bot, b, cl, tail=t(cl, "tail_confirmed") if new == "confirmed" else None)
+    if new == "confirmed":
+        await send(ctx.bot, b["user_id"], t(cl, "confirmed_push", when=cap(when_text(b, cl)),
+                                             svc=esc(sname(b["service"], cl))), reply_markup=kb(b["user_id"], cl))
+        if DEMO and not b["moved_from"]:
+            for delay, step in ((4, "rem"), (10, "rate")):
+                ctx.job_queue.run_once(demo_step, delay, data={"uid": b["user_id"], "bid": b["id"], "step": step})
+    else:
+        await send(ctx.bot, b["user_id"], t(cl, "declined_push", when=when_text(b, cl), book=t(cl, "btn_book")),
+                   reply_markup=kb(b["user_id"], cl))
 
 
 # ---------------------------------------------------------------- demo walkthrough
-def demo_finale(ctx, uid, bid):
-    for delay, step in ((5, "winback"), (11, "end")):
-        ctx.job_queue.run_once(demo_step, delay, data={"uid": uid, "bid": bid, "step": step})
-
-
 async def demo_step(ctx: ContextTypes.DEFAULT_TYPE):
     d = ctx.job.data
     uid, b = d["uid"], get(d["bid"])
@@ -727,47 +937,38 @@ async def demo_step(ctx: ContextTypes.DEFAULT_TYPE):
     if not b:
         return
     if d["step"] == "rem":
-        await send(ctx.bot, uid, t(lang, "demo_rem"))
-        await send(ctx.bot, uid, card(b, lang, t(lang, "rem2")))
+        reminder = t(lang, "rem2", when=t(lang, "at", day=t(lang, "today"), time=b["time"]),
+                     what=what_text(b, lang), addr=esc(CFG["address"]))
+        await send(ctx.bot, uid, t(lang, "demo_rem") + "\n<blockquote>" + reminder + "</blockquote>")
     elif d["step"] == "rate":
-        await send(ctx.bot, uid, t(lang, "demo_rate"))
-        await send_rate(ctx.bot, b)
-    elif d["step"] == "winback":
-        await send(ctx.bot, uid, t(lang, "demo_winback", days=WINBACK))
-        await send_winback(ctx.bot, b)
+        await send(ctx.bot, uid, t(lang, "demo_rate") + "\n\n" + t(lang, "rate_q", shop=esc(CFG["shop"])),
+                   reply_markup=stars(b))
     elif d["step"] == "end":
-        await send(ctx.bot, uid, t(lang, "demo_end", contact=esc(CONTACT)), reply_markup=kb(uid, lang))
+        text = t(lang, "demo_end", days=WINBACK, winback=winback_text(uid, lang))
+        if CONTACT:
+            text += "\n" + t(lang, "demo_contact", contact=esc(CONTACT))
+        await send(ctx.bot, uid, text, reply_markup=kb(uid, lang))
 
 
 # ---------------------------------------------------------------- automatic messages
-async def send_rate(bot, b):
-    lang = lang_of(b["user_id"])
-    await send(bot, b["user_id"], t(lang, "rate_q", shop=esc(CFG["shop"])),
-               reply_markup=Kb([[Btn(f"{n}⭐", callback_data=f"rate:{b['id']}:{n}") for n in range(1, 6)]]))
-
-
-async def send_winback(bot, b):
-    lang = lang_of(b["user_id"])
-    r = urow(b["user_id"])
-    await send(bot, b["user_id"], t(lang, "winback", first=esc((r and r["first"]) or ""), shop=esc(CFG["shop"])),
-               reply_markup=kb(b["user_id"], lang))
-
-
 async def tick(ctx: ContextTypes.DEFAULT_TYPE):
     n = now()
     since = (today() - timedelta(days=3)).isoformat()
     for b in DB.execute(f"SELECT * FROM bookings WHERE status IN {ACTIVE} AND day>=?", (since,)).fetchall():
         left, lang = starts_at(b) - n, lang_of(b["user_id"])
+        kw = dict(when=when_text(b, lang), what=what_text(b, lang), addr=esc(CFG["address"]))
         if not b["r24"] and timedelta(0) < left <= timedelta(hours=24):
             set_fields(b["id"], r24=1)
-            await send(ctx.bot, b["user_id"], card(b, lang, t(lang, "rem24")), reply_markup=client_buttons(b, lang))
+            if left > timedelta(hours=3):
+                await send(ctx.bot, b["user_id"], t(lang, "rem24", **kw), reply_markup=client_buttons(b, lang))
         if not b["r2"] and timedelta(0) < left <= timedelta(hours=2):
             set_fields(b["id"], r2=1)
-            await send(ctx.bot, b["user_id"], card(b, lang, t(lang, "rem2")))
+            await send(ctx.bot, b["user_id"], t(lang, "rem2", **kw),
+                       reply_markup=Kb([[Btn(t(lang, "btn_route"), url=route_url())]]))
         if (not b["review"] and b["status"] == "confirmed" and 9 <= n.hour < 21
                 and n >= starts_at(b) + timedelta(minutes=b["minutes"] + 60)):
             set_fields(b["id"], review=1)
-            await send_rate(ctx.bot, b)
+            await send(ctx.bot, b["user_id"], t(lang, "rate_q", shop=esc(CFG["shop"])), reply_markup=stars(b))
 
     if 11 <= n.hour < 19:
         cutoff = (today() - timedelta(days=WINBACK)).isoformat()
@@ -776,7 +977,8 @@ async def tick(ctx: ContextTypes.DEFAULT_TYPE):
             later = DB.execute(f"SELECT 1 FROM bookings WHERE user_id=? AND id!=? AND day>=? AND status IN {ACTIVE}",
                                (b["user_id"], b["id"], b["day"])).fetchone()
             if not later and (b["rating"] or 5) >= 3:
-                await send_winback(ctx.bot, b)
+                lang = lang_of(b["user_id"])
+                await send(ctx.bot, b["user_id"], winback_text(b["user_id"], lang), reply_markup=kb(b["user_id"], lang))
 
     if DEMO:  # demo visitors' bookings and closed days disappear after 2 hours
         old = (n - timedelta(hours=2)).isoformat(timespec="seconds")
@@ -803,16 +1005,16 @@ def schedule_text(lang, viewer, offset, days) -> str:
         if days > 1 and not rows and not blocks:
             continue
         if not rows and not blocks:
-            out.append(t(lang, "sched_empty", day=nice_day(day, lang)))
+            out.append(t(lang, "sched_empty", day=cap(nice_day(day, lang))))
             continue
-        out.append(t(lang, "sched_head", day=f"<b>{nice_day(day, lang)}</b>", n=len(rows),
+        out.append(t(lang, "sched_head", day=f"<b>{cap(nice_day(day, lang))}</b>", n=len(rows),
                      sum=money(sum(b["price"] for b in rows))))
         for bl in blocks:
-            out.append(f"⛔ {t(lang, 'everyone') if bl['pro'] == '*' else esc(PROS[bl['pro']]['name'])}: {t(lang, 'day_off')}")
+            out.append(f"⛔ {t(lang, 'everyone') if bl['pro'] == '*' else esc(pname(bl['pro']))}: {t(lang, 'day_off')}")
         for b in rows:
             mark = "✅" if b["status"] == "confirmed" else "⏳"
-            out.append(f"{mark} <b>{b['time']}</b> {esc(PROS[b['pro']]['name'])} · "
-                       f"{esc(L(SERVICES[b['service']]['name'], lang))} · {client_label(b, viewer, lang)}")
+            out.append(f"{mark} <b>{b['time']}</b> {esc(pname(b['pro']))}, "
+                       f"{esc(sname(b['service'], lang))}: {client_label(b, viewer, lang)}")
         out.append("")
     return "\n".join(out).strip() or t(lang, "week_empty")
 
@@ -833,12 +1035,12 @@ async def week_cmd(update, ctx): await show_schedule(update, 0, 7)
 def day_off_markup(lang):
     days = [today() + timedelta(days=i) for i in range(21)]
     days = [d for d in days if hours_for(d)][:15]
-    rows = [[Btn(nice_day(d.isoformat(), lang), callback_data=f"off:{d.isoformat()}") for d in days[i:i + 3]]
+    rows = [[Btn(cap(nice_day(d.isoformat(), lang)), callback_data=f"off:{d.isoformat()}") for d in days[i:i + 3]]
             for i in range(0, len(days), 3)]
     blocks = DB.execute("SELECT * FROM blocks WHERE day>=? ORDER BY day", (today().isoformat(),)).fetchall()
     for bl in blocks:
-        who_s = t(lang, "everyone") if bl["pro"] == "*" else PROS[bl["pro"]]["name"]
-        rows.append([Btn(f"❌ {nice_day(bl['day'], lang)} · {who_s}", callback_data=f"offx:{bl['id']}")])
+        who_s = t(lang, "everyone") if bl["pro"] == "*" else pname(bl["pro"])
+        rows.append([Btn(f"❌ {cap(nice_day(bl['day'], lang))}, {who_s}", callback_data=f"offx:{bl['id']}")])
     return Kb(rows), bool(blocks)
 
 
@@ -867,13 +1069,13 @@ async def day_off_button(q, ctx, parts, uid, lang):
             DB.execute("INSERT INTO blocks(pro, day, by, created) VALUES(?,?,?,?)",
                        (pro, day, uid, now().isoformat(timespec="seconds")))
             DB.commit()
-        who_s = t(lang, "everyone") if pro == "*" else esc(PROS[pro]["name"])
-        text = t(lang, "off_done", day=nice_day(day, lang), who=who_s)
+        who_s = t(lang, "everyone") if pro == "*" else esc(pname(pro))
+        text = t(lang, "off_done", day=cap(nice_day(day, lang)), who=who_s)
         q_sql = f"SELECT * FROM bookings WHERE day=? AND status IN {ACTIVE}" + ("" if pro == "*" else " AND pro=?")
         clash = DB.execute(q_sql + " ORDER BY time", (day,) if pro == "*" else (day, pro)).fetchall()
         if clash:
             text += "\n\n" + t(lang, "off_warn") + "\n" + "\n".join(
-                f"• {b['time']} {esc(PROS[b['pro']]['name'])} · {client_label(b, uid, lang)}" for b in clash)
+                f"• {b['time']} {esc(pname(b['pro']))}: {client_label(b, uid, lang)}" for b in clash)
         await q.answer("⛔")
         await q.edit_message_text(text, parse_mode=H)
     elif parts[0] == "offx":
@@ -894,7 +1096,7 @@ async def stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     lang = lang_of(uid)
     since = (today() - timedelta(days=30)).isoformat()
     rows = DB.execute("SELECT * FROM bookings WHERE day>=? AND day<=?", (since, today().isoformat())).fetchall()
-    active = [b for b in rows if b["status"] in ("pending", "confirmed")]
+    active = [b for b in rows if is_active(b)]
     key = lambda b: f"u{b['user_id']}" if b["source"] == "client" else f"p{b['phone'] or b['name']}"
     clients = {key(b) for b in active}
     counts = {}
@@ -919,6 +1121,11 @@ async def stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------------------------------------------------------------- free text
+def faq_topics(text: str) -> list:
+    s = f" {text.lower()} "
+    return [k for k, words in FAQ_WORDS.items() if any(w in s for w in words)]
+
+
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     u = update.effective_user
     remember(u)
@@ -937,7 +1144,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             DB.commit()
             hello = (t(lang, "owner_hello", add=t(lang, "btn_add"), off=t(lang, "btn_off")) if mode == "owner"
                      else t(lang, "client_hello"))
-            await msg.reply_text(hello, reply_markup=kb(u.id, lang))
+            await msg.reply_text(hello, parse_mode=H, reply_markup=kb(u.id, lang))
             return
         handler = {"btn_my": my_bookings, "btn_info": info, "btn_today": today_cmd, "btn_tomorrow": tomorrow_cmd,
                    "btn_week": week_cmd, "btn_off": day_off_cmd, "btn_stats": stats_cmd}[act]
@@ -945,15 +1152,17 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     fb = ctx.user_data.pop("feedback_for", None)
     if fb and (b := get(fb)):
-        target = u.id if DEMO else OWNER
-        if target:
-            tl = lang_of(target)
-            head = t(tl, "demo_fb") + "\n" if DEMO else ""
-            await send(ctx.bot, target, head + t(tl, "fb_from", stars=b["rating"], who=who(u.id)) +
-                       f" · {esc(b['phone'])}\n\n{esc(text)}")
-        await msg.reply_text(t(lang, "fb_thanks"), reply_markup=kb(u.id, lang))
         if DEMO:
-            demo_finale(ctx, u.id, b["id"])
+            await msg.reply_text(t(lang, "fb_thanks") + "\n\n" + t(lang, "demo_bad") +
+                                 f"\n<blockquote>{t(lang, 'fb_from', stars=b['rating'], who=who(u.id))}\n{esc(text)}</blockquote>",
+                                 parse_mode=H)
+            ctx.job_queue.run_once(demo_step, 5, data={"uid": u.id, "bid": b["id"], "step": "end"})
+        else:
+            if OWNER:
+                ol = lang_of(OWNER)
+                await send(ctx.bot, OWNER, t(ol, "fb_from", stars=b["rating"], who=who(u.id)) +
+                           f", {esc(b['phone'])}\n\n{esc(text)}")
+            await msg.reply_text(t(lang, "fb_thanks"), reply_markup=kb(u.id, lang))
         return
 
     if u.id == OWNER and msg.reply_to_message:
@@ -964,15 +1173,28 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await msg.reply_text(t(lang, "sent"))
             return
 
-    if u.id != OWNER and OWNER:  # client writes to the salon -> forward to the owner
+    topics = faq_topics(text)
+    if u.id != OWNER and OWNER:  # the salon sees every client question
         ol = lang_of(OWNER)
-        sent = await send(ctx.bot, OWNER, t(ol, "msg_from", who=who(u.id)) + f"\n\n{esc(text)}\n\n<i>{t(ol, 'reply_hint')}</i>")
+        sent = await send(ctx.bot, OWNER, t(ol, "msg_from", who=who(u.id)) +
+                          f"\n\n{esc(text)}\n\n<i>{t(ol, 'reply_hint')}</i>")
         if sent:
             DB.execute("INSERT OR REPLACE INTO msgs(owner_msg_id, user_id) VALUES(?,?)", (sent.message_id, u.id))
             DB.commit()
+    if topics:  # answer the common questions right away
+        parts = []
+        if "prices" in topics:
+            parts.append(prices_text(lang))
+        if "hours" in topics:
+            parts.append(f"🕒 {hours_text(lang)}")
+        if "address" in topics:
+            parts.append(f"📍 {esc(CFG['address'])}")
+        await msg.reply_text("\n\n".join(parts) + "\n\n" + t(lang, "faq_tail"), parse_mode=H,
+                             reply_markup=Kb([[Btn(t(lang, "btn_route"), url=route_url())]]) if "address" in topics else None)
+    elif u.id != OWNER and OWNER:
         await msg.reply_text(t(lang, "fwd_ok"), reply_markup=kb(u.id, lang))
-        return
-    await msg.reply_text(t(lang, "owner_help"), reply_markup=kb(u.id, lang))
+    else:
+        await msg.reply_text(t(lang, "owner_help"), reply_markup=kb(u.id, lang))
 
 
 async def myid(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -991,9 +1213,9 @@ async def on_startup(app: Application):
     shop = CFG["shop"]
     for lang in [*T, None]:
         l = lang or "en"
-        cmds = [BotCommand(c, t(l, "cmd_" + c)) for c in ("start", "my", "lang")]
         try:
-            await app.bot.set_my_commands(cmds, language_code=lang)
+            await app.bot.set_my_commands([BotCommand(c, t(l, "cmd_" + c)) for c in ("start", "my", "lang")],
+                                          language_code=lang)
             await app.bot.set_my_description(t(l, "about", shop=shop), language_code=lang)
             await app.bot.set_my_short_description(t(l, "about_short", shop=shop), language_code=lang)
         except Exception as e:
@@ -1018,6 +1240,7 @@ def main():
                      ("off", day_off_cmd), ("stats", stats_cmd), ("myid", myid), ("contacts", info)):
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, web_app_data))
+    app.add_handler(MessageHandler(filters.CONTACT, on_contact))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_handler(CallbackQueryHandler(on_button))
     app.run_polling()

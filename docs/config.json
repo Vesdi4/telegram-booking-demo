@@ -10,41 +10,167 @@
   "default_lang": "ru",
   "step": 30,
   "hours": {
-    "1": ["10:00", "20:00"],
-    "2": ["10:00", "20:00"],
-    "3": ["10:00", "20:00"],
-    "4": ["10:00", "20:00"],
-    "5": ["10:00", "20:00"],
-    "6": ["10:00", "18:00"],
+    "1": [
+      "10:00",
+      "20:00"
+    ],
+    "2": [
+      "10:00",
+      "20:00"
+    ],
+    "3": [
+      "10:00",
+      "20:00"
+    ],
+    "4": [
+      "10:00",
+      "20:00"
+    ],
+    "5": [
+      "10:00",
+      "20:00"
+    ],
+    "6": [
+      "10:00",
+      "18:00"
+    ],
     "0": null
   },
-  "breaks": [["13:30", "14:00"]],
+  "breaks": [
+    [
+      "13:30",
+      "14:00"
+    ]
+  ],
   "auto_confirm": false,
   "winback_days": 28,
   "review_url": "https://www.google.com/maps/search/?api=1&query=barbershop+Tallinn",
   "services": [
-    {"id": "cut", "min": 45, "price": 25,
-     "name": {"en": "Men's haircut", "ru": "Мужская стрижка", "et": "Meeste juukselõikus"},
-     "desc": {"en": "Wash, cut and style", "ru": "Мытьё, стрижка, укладка", "et": "Pesu, lõikus ja viimistlus"}},
-    {"id": "fade", "min": 60, "price": 30,
-     "name": {"en": "Skin fade", "ru": "Фейд", "et": "Fade-lõikus"},
-     "desc": {"en": "Clipper fade, scissor top", "ru": "Машинка по бокам, ножницы сверху", "et": "Küljed masinaga, pealt kääridega"}},
-    {"id": "beard", "min": 30, "price": 18,
-     "name": {"en": "Beard trim", "ru": "Оформление бороды", "et": "Habeme hooldus"},
-     "desc": {"en": "Shape, line-up, hot towel", "ru": "Форма, контур, горячее полотенце", "et": "Kuju, kontuur, kuum rätik"}},
-    {"id": "combo", "min": 90, "price": 40,
-     "name": {"en": "Haircut + beard", "ru": "Стрижка + борода", "et": "Lõikus + habe"},
-     "desc": {"en": "Full haircut and beard trim", "ru": "Стрижка и полное оформление бороды", "et": "Juukselõikus koos habeme hooldusega"}},
-    {"id": "kids", "min": 30, "price": 15,
-     "name": {"en": "Kids haircut", "ru": "Детская стрижка", "et": "Lastelõikus"},
-     "desc": {"en": "Up to 12 years", "ru": "До 12 лет", "et": "Kuni 12 aastat"}}
+    {
+      "id": "cut",
+      "min": 45,
+      "price": 25,
+      "name": {
+        "en": "Men's haircut",
+        "ru": "Мужская стрижка",
+        "et": "Meeste juukselõikus"
+      },
+      "desc": {
+        "en": "Wash, cut and style",
+        "ru": "Мытьё, стрижка, укладка",
+        "et": "Pesu, lõikus ja viimistlus"
+      }
+    },
+    {
+      "id": "fade",
+      "min": 60,
+      "price": 30,
+      "name": {
+        "en": "Skin fade",
+        "ru": "Фейд",
+        "et": "Fade-lõikus"
+      },
+      "desc": {
+        "en": "Clipper fade, scissor top",
+        "ru": "Машинка по бокам, ножницы сверху",
+        "et": "Küljed masinaga, pealt kääridega"
+      }
+    },
+    {
+      "id": "beard",
+      "min": 30,
+      "price": 18,
+      "name": {
+        "en": "Beard trim",
+        "ru": "Оформление бороды",
+        "et": "Habeme hooldus"
+      },
+      "desc": {
+        "en": "Shape, line-up, hot towel",
+        "ru": "Форма, контур, горячее полотенце",
+        "et": "Kuju, kontuur, kuum rätik"
+      }
+    },
+    {
+      "id": "combo",
+      "min": 90,
+      "price": 40,
+      "name": {
+        "en": "Haircut + beard",
+        "ru": "Стрижка + борода",
+        "et": "Lõikus + habe"
+      },
+      "desc": {
+        "en": "Full haircut and beard trim",
+        "ru": "Стрижка и полное оформление бороды",
+        "et": "Juukselõikus koos habeme hooldusega"
+      }
+    },
+    {
+      "id": "kids",
+      "min": 30,
+      "price": 15,
+      "name": {
+        "en": "Kids haircut",
+        "ru": "Детская стрижка",
+        "et": "Lastelõikus"
+      },
+      "desc": {
+        "en": "Up to 12 years",
+        "ru": "До 12 лет",
+        "et": "Kuni 12 aastat"
+      }
+    }
   ],
   "pros": [
-    {"id": "mark", "name": "Mark", "role": {"en": "Classic cuts, 12 years", "ru": "Классика, стаж 12 лет", "et": "Klassika, 12 aastat"}},
-    {"id": "liis", "name": "Liis", "role": {"en": "Fades and texture", "ru": "Фейды и текстура", "et": "Fade'id ja tekstuur"}},
-    {"id": "artur", "name": "Artur", "role": {"en": "Beards and shaves", "ru": "Бороды и бритьё", "et": "Habemed ja raseerimine"}}
+    {
+      "id": "mark",
+      "name": "Mark",
+      "role": {
+        "en": "Classic cuts, 12 years",
+        "ru": "Классика, стаж 12 лет",
+        "et": "Klassika, 12 aastat"
+      }
+    },
+    {
+      "id": "liis",
+      "name": "Liis",
+      "role": {
+        "en": "Fades and texture",
+        "ru": "Фейды и текстура",
+        "et": "Fade'id ja tekstuur"
+      }
+    },
+    {
+      "id": "artur",
+      "name": "Artur",
+      "role": {
+        "en": "Beards and shaves",
+        "ru": "Бороды и бритьё",
+        "et": "Habemed ja raseerimine"
+      }
+    }
   ],
   "texts": {
-    "en": {"hPro": "Choose a barber", "anyPro": "Any barber", "note": "Note for the barber"}
+    "en": {
+      "hPro": "Choose a barber",
+      "anyPro": "Any barber",
+      "whatAny": "{svc}, any barber",
+      "addNote": "Add a note for the barber",
+      "notePh": "For example: shorter on the sides"
+    },
+    "ru": {
+      "notePh": "Например: покороче по бокам"
+    },
+    "et": {
+      "notePh": "Näiteks: külgedelt lühemaks"
+    }
+  },
+  "ticket": {
+    "ticket": "#1d2b45",
+    "ticket-ink": "#f4efe6",
+    "pole-a": "#b3261e",
+    "pole-b": "#f4efe6",
+    "pole-c": "#1f4e8c"
   }
 }

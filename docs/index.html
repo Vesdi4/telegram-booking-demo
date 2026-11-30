@@ -2,252 +2,291 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Booking</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alumni+Sans:wght@600&display=swap" rel="stylesheet">
 <style>
-  /* Direction: steady, exact, a bit old-school. World: the shop's appointment book and price board.
-     Warm-graphite ramp, one barber-pole red accent, mono for every time and price. */
+  /* Native first: surfaces, text and buttons come from the viewer's Telegram theme, so the app
+     feels like part of Telegram in light and dark mode. The one branded thing is the appointment
+     ticket, in the salon's colours from config.json (barber-pole stub for the demo shop). */
   :root{
-    --deep:#121110; --bg:#161513; --card:#1c1a18; --raised:#262421;
-    --line:rgba(239,233,222,.08); --line2:rgba(239,233,222,.14);
-    --text:#efe9de; --text2:#aaa398; --muted:#8a847a;
-    --accent:#d4574a; --accent-tint:rgba(212,87,74,.12);
-    --ok:#4cc38a;
-    --sans:"Instrument Sans", system-ui, sans-serif;
-    --serif:"Instrument Serif", Georgia, serif;
-    --mono:"JetBrains Mono", ui-monospace, monospace;
+    --fb-bg:#efeff4; --fb-card:#ffffff; --fb-text:#000000; --fb-hint:#8e8e93;
+    --fb-btn:#2481cc; --fb-btn-text:#ffffff; --fb-sep:#d9d9de; --fb-red:#e0453a;
+    --bg:var(--tg-theme-secondary-bg-color, var(--fb-bg));
+    --card:var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, var(--fb-card)));
+    --text:var(--tg-theme-text-color, var(--fb-text));
+    --hint:var(--tg-theme-hint-color, var(--fb-hint));
+    --head:var(--tg-theme-section-header-text-color, var(--hint));
+    --btn:var(--tg-theme-button-color, var(--fb-btn));
+    --btn-text:var(--tg-theme-button-text-color, var(--fb-btn-text));
+    --link:var(--tg-theme-link-color, var(--btn));
+    --sep:var(--tg-theme-section-separator-color, var(--fb-sep));
+    --red:var(--tg-theme-destructive-text-color, var(--fb-red));
+    --tint:color-mix(in srgb, var(--btn) 14%, transparent);
+    --soft:color-mix(in srgb, var(--hint) 28%, transparent);
+    --ticket:#1d2b45; --ticket-ink:#f4efe6; --pole-a:#b3261e; --pole-b:#f4efe6; --pole-c:#1f4e8c;
+    --ui:-apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, "Segoe UI", system-ui, sans-serif;
+    --display:"Alumni Sans", "Arial Narrow", var(--ui);
     --ease:cubic-bezier(.22,1,.36,1);
   }
+  :root.dark{--fb-bg:#1c1c1d; --fb-card:#2c2c2e; --fb-text:#ffffff; --fb-hint:#98989e; --fb-btn:#3e88f7; --fb-sep:#3d3d40; --fb-red:#ff6961}
+
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-  html,body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.45}
-  body{min-height:100vh;padding-bottom:96px;overscroll-behavior:none}
-  body.tg{padding-bottom:24px}
-  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  [hidden]{display:none !important}
+  html,body{background:var(--bg);color:var(--text);font:15px/1.4 var(--ui);font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+  body{min-height:100vh;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  body.tg{padding-bottom:28px}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit}
+  button:disabled{cursor:default}
+  :focus-visible{outline:2px solid var(--btn);outline-offset:2px}
 
-  .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:16px 20px 12px;border-bottom:1px solid var(--line)}
-  .brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-  .brand b{font-weight:600;font-size:17px}
-  .brand span{font-size:13px;color:var(--muted)}
-  .progress{display:flex;align-items:center;gap:12px;margin-top:12px}
-  .bars{display:flex;gap:4px;flex:1}
-  .bars i{flex:1;height:2px;border-radius:2px;background:var(--line2);transition:background-color .3s var(--ease)}
-  .bars i.on{background:var(--text2)}
-  .stepname{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+  .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 20px 10px}
+  .brand{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+  .brand b{font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand span{font-size:13px;color:var(--hint);white-space:nowrap}
+  .status{font-size:13px;color:var(--hint);margin-top:1px}
+  .bars{display:flex;gap:4px;margin-top:10px}
+  .bars i{flex:1;height:3px;border-radius:2px;background:var(--soft);transition:background-color .25s var(--ease)}
+  .bars i.on{background:var(--btn)}
 
-  main{padding:24px 20px 0}
-  h1{font-family:var(--serif);font-weight:400;font-size:32px;line-height:1.1;letter-spacing:-.01em;margin-bottom:20px}
+  main{padding:6px 16px 0}
+  h1{font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.01em;margin:10px 4px 4px}
+  .lead{font-size:15px;color:var(--hint);margin:0 4px 14px}
+  .loading{padding:48px 4px;color:var(--hint)}
   .screen{display:none}
-  .screen.show{display:block;animation:rise .32s var(--ease)}
-  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .screen.show{display:block;animation:fwd .24s var(--ease)}
+  .screen.show.back{animation-name:bwd}
+  @keyframes fwd{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+  @keyframes bwd{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){.screen.show{animation:none}}
 
-  /* list rows shared by services and barbers */
-  .list{display:flex;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px}
-  .row{display:grid;grid-template-columns:20px 1fr auto;align-items:center;gap:12px;min-height:64px;padding:12px;border-radius:12px;text-align:left;width:100%;transition:background-color .15s var(--ease),transform .12s var(--ease)}
-  .row:hover{background:var(--raised)}
-  .row:active{transform:scale(.985)}
-  .row:focus-visible,.date:focus-visible,.slot:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .row.sel{background:var(--raised);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-  .radio{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--muted);display:grid;place-items:center}
-  .row.sel .radio{border-color:var(--accent)}
-  .row.sel .radio::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
-  .row .t{font-size:15px;font-weight:500}
-  .row .d{font-size:13px;color:var(--text2);margin-top:2px}
-  .row .price{font-family:var(--mono);font-size:15px;text-align:right}
-  .row .price small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
-  .note{font-size:13px;color:var(--muted);margin-top:12px;padding:0 4px}
+  /* grouped list, like Telegram settings */
+  .group{background:var(--card);border-radius:12px;overflow:hidden}
+  .row{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:10px 14px;position:relative;text-align:left;transition:background-color .15s}
+  .row + .row::before{content:"";position:absolute;top:0;left:var(--inset,14px);right:0;border-top:.5px solid var(--sep)}
+  .row:active,.row.sel{background:var(--tint)}
+  .row .main{flex:1;min-width:0}
+  .row .t{display:block;font-size:16px;font-weight:500}
+  .row .d{display:block;font-size:14px;color:var(--hint);margin-top:1px}
+  .row .side{flex:none;text-align:right}
+  .row .side b{display:block;font-size:16px;font-weight:500}
+  .row .side small{display:block;font-size:13px;color:var(--hint)}
+  .pros{--inset:66px}
+  .av{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:17px;font-weight:600;color:var(--btn);background:var(--tint);overflow:hidden}
+  .av img{width:100%;height:100%;object-fit:cover}
+  .av svg{width:22px;height:22px}
+  .foot{font-size:13px;line-height:1.45;color:var(--hint);margin:8px 4px 0}
 
-  .pro{grid-template-columns:20px 40px 1fr auto}
-  .av{width:40px;height:40px;border-radius:50%;background:var(--raised);border:1px solid var(--line2);display:grid;place-items:center;font-weight:500;color:var(--text2)}
-  .row.sel .av{background:var(--card)}
-  .next{font-family:var(--mono);font-size:12px;color:var(--text2);text-align:right}
-  .next small{display:block;color:var(--muted)}
-
-  .dates{display:flex;gap:8px;overflow-x:auto;margin:0 -20px 24px;padding:0 20px 4px;scrollbar-width:none}
+  /* time */
+  .dates{position:relative;display:flex;gap:8px;overflow-x:auto;margin:6px -16px 0;padding:2px 16px 4px;scrollbar-width:none;scroll-snap-type:x proximity}
   .dates::-webkit-scrollbar{display:none}
-  .date{flex:none;width:56px;height:72px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:background-color .15s var(--ease),border-color .15s var(--ease)}
-  .date .w{font-size:12px;color:var(--muted)}
-  .date .dn{font-family:var(--mono);font-size:18px}
-  .date.sel{background:var(--text);border-color:var(--text)}
-  .date.sel .w,.date.sel .dn{color:var(--bg)}
-  .date.off{opacity:.35;pointer-events:none}
+  .date{flex:none;width:52px;height:64px;border-radius:12px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;scroll-snap-align:start;transition:background-color .15s}
+  .date .w{font-size:12px;color:var(--hint)}
+  .date .n{font-size:20px;font-weight:600}
+  .date.sel{background:var(--btn);color:var(--btn-text)}
+  .date.sel .w{color:inherit;opacity:.85}
+  .date:disabled{opacity:.38}
+  .date:disabled .n{font-weight:400}
+  .dayline{font-size:15px;font-weight:600;margin:16px 4px 0}
+  .part h3{font-size:13px;font-weight:500;color:var(--head);margin:14px 4px 8px}
+  .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .slot{height:46px;border-radius:10px;background:var(--card);font-size:16px;font-weight:500;text-align:center;transition:background-color .15s}
+  .slot:active{background:var(--tint)}
+  .slot.sel{background:var(--btn);color:var(--btn-text)}
+  .empty{background:var(--card);border-radius:12px;padding:16px;margin-top:14px;color:var(--hint)}
+  .jump{display:block;margin-top:10px;color:var(--link);font-weight:500;text-align:left}
 
-  .book{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-  .part{display:grid;grid-template-columns:88px 1fr;border-top:1px solid var(--line)}
-  .part:first-child{border-top:0}
-  .part h3{font-size:13px;font-weight:400;color:var(--muted);padding:16px 0 0 16px}
-  .part h3 small{display:block;font-family:var(--mono);font-size:12px;margin-top:4px}
-  .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:8px 8px 8px 0}
-  .slot{height:40px;border-radius:8px;font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums;color:var(--text);transition:background-color .15s var(--ease),color .15s var(--ease)}
-  .slot:hover{background:var(--raised)}
-  .slot.sel{background:var(--accent-tint);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-  .slot.taken{color:var(--muted);opacity:.45;text-decoration:line-through;pointer-events:none}
-
-  /* signature: printed appointment card */
-  .ticket{display:grid;grid-template-columns:1fr 88px;background:var(--text);color:#1f1b16;border-radius:14px;position:relative;margin-bottom:24px}
-  .ticket .main{padding:20px}
-  .ticket .lbl{font-family:var(--mono);font-size:12px;color:#7b7266}
-  .ticket .when{font-family:var(--mono);font-size:28px;line-height:1;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+  /* the appointment ticket */
+  .ticket{display:flex;background:var(--ticket);color:var(--ticket-ink);border-radius:14px;position:relative;overflow:hidden;margin:8px 0 18px}
+  .ticket .tmain{flex:1;min-width:0;padding:16px 18px 14px}
+  .ticket .shop{font:600 21px/1 var(--display);letter-spacing:.01em;opacity:.8}
+  .ticket .time{font:600 60px/.95 var(--display);margin:14px 0 4px}
+  .ticket .time span{font-size:26px;opacity:.55;margin-left:8px}
   .ticket .day{font-size:15px}
-  .ticket .what{font-size:14px;color:#5e554a;margin-top:16px;padding-top:12px;border-top:1px solid rgba(31,27,22,.12)}
-  .ticket .stub{border-left:1.5px dashed rgba(31,27,22,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:12px}
-  .ticket .stub b{font-family:var(--mono);font-weight:500;font-size:20px}
-  .ticket::before,.ticket::after{content:"";position:absolute;right:79px;width:18px;height:18px;border-radius:50%;background:var(--bg)}
+  .ticket .what{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid color-mix(in srgb, var(--ticket-ink) 18%, transparent);font-size:14px}
+  .ticket .what span{opacity:.75}
+  .ticket .what b{font-size:17px;font-weight:600}
+  .ticket .stub{flex:none;width:30px;border-left:2px dashed color-mix(in srgb, var(--ticket-ink) 45%, transparent);
+    background:repeating-linear-gradient(135deg,var(--pole-a) 0 8px,var(--pole-b) 8px 16px,var(--pole-c) 16px 24px,var(--pole-b) 24px 32px)}
+  .ticket::before,.ticket::after{content:"";position:absolute;right:22px;width:18px;height:18px;border-radius:50%;background:var(--bg)}
   .ticket::before{top:-9px}.ticket::after{bottom:-9px}
 
-  .field{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
-  label{font-size:13px;color:var(--text2)}
-  input{height:48px;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:0 14px;color:var(--text);font:inherit;outline:none;transition:border-color .15s var(--ease)}
-  input:focus{border-color:var(--text2)}
-  input::placeholder{color:var(--muted)}
-  .fine{font-size:13px;color:var(--muted);margin-top:4px}
+  /* form */
+  .form{background:var(--card);border-radius:12px;overflow:hidden}
+  .field{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;position:relative}
+  .field + .field::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:.5px solid var(--sep)}
+  .field label{width:96px;flex:none;font-size:16px}
+  .field input{flex:1;min-width:0;height:50px;border:0;background:none;color:var(--text);font:16px var(--ui);outline:none}
+  .field input::placeholder{color:var(--hint)}
+  .field.bad label{color:var(--red)}
+  .share{flex:none;color:var(--link);font-size:15px;font-weight:500;padding:10px 0}
+  .err{font-size:13px;color:var(--red);margin:8px 4px 0}
+  .addnote{display:block;color:var(--link);font-size:15px;font-weight:500;margin:14px 4px 0}
 
-  .cta{position:fixed;left:0;right:0;bottom:0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:9}
-  .cta button{width:100%;height:48px;border-radius:10px;background:var(--text);color:var(--bg);font-weight:500;font-size:15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.4);transition:opacity .15s var(--ease),transform .12s var(--ease)}
-  .cta button:active{transform:scale(.98)}
-  .cta button:disabled{opacity:.3}
-  .cta button .mono{margin-left:8px;opacity:.7}
+  .cta{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg)}
+  .cta button{width:100%;height:50px;border-radius:12px;background:var(--btn);color:var(--btn-text);font-size:16px;font-weight:600;text-align:center}
   body.tg .cta{display:none}
-
-  .done p{color:var(--text2);margin:-8px 0 24px}
-  .done .ok{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ok);margin-bottom:12px}
-  .done .ok svg{width:16px;height:16px}
-  .empty{padding:20px 16px;color:var(--muted);font-size:14px}
-  .date .x{font-size:10px;color:var(--muted);line-height:1}
-  .loading{padding:48px 20px;color:var(--muted)}
 </style>
 </head>
 <body>
 <header class="top">
-  <div class="brand"><b id="brand"></b><span id="open"></span></div>
-  <div class="progress"><div class="bars" id="bars"><i></i><i></i><i></i><i></i></div><span class="stepname" id="stepname"></span></div>
+  <div class="brand"><b id="shop"></b><span id="stepno"></span></div>
+  <div class="status" id="status"></div>
+  <div class="bars" id="bars"></div>
 </header>
 
 <main>
   <p class="loading" id="loading">…</p>
-  <section class="screen">
+
+  <section class="screen" data-step="service">
     <h1 data-t="hService"></h1>
-    <div class="list" id="services"></div>
-    <p class="note" data-t="pay"></p>
+    <div class="group" id="services"></div>
+    <p class="foot" data-t="pay"></p>
   </section>
 
-  <section class="screen">
+  <section class="screen" data-step="pro">
     <h1 data-t="hPro"></h1>
-    <div class="list" id="pros"></div>
+    <p class="lead" id="pro-what"></p>
+    <div class="group pros" id="pros"></div>
   </section>
 
-  <section class="screen">
-    <h1 data-t="hTime"></h1>
+  <section class="screen" data-step="time">
+    <h1 id="h-time"></h1>
+    <p class="lead" id="time-what"></p>
     <div class="dates" id="dates"></div>
-    <div class="book" id="slots"></div>
+    <p class="dayline" id="dayline"></p>
+    <div id="slots"></div>
   </section>
 
-  <section class="screen">
+  <section class="screen" data-step="confirm">
     <h1 id="h-confirm"></h1>
-    <div id="ticket"></div>
-    <div class="field"><label for="name" id="lbl-name"></label><input id="name" autocomplete="name"></div>
-    <div class="field"><label for="phone" id="lbl-phone"></label><input id="phone" type="tel" autocomplete="tel" placeholder="+372"></div>
-    <div class="field"><label for="note" data-t="note"></label><input id="note"></div>
-    <p class="fine" id="fine"></p>
+    <div class="ticket" id="ticket"></div>
+    <div class="form">
+      <div class="field" id="f-name"><label for="name" data-t="name"></label><input id="name" autocomplete="given-name" enterkeyhint="next"></div>
+      <div class="field" id="f-phone"><label for="phone" data-t="phone"></label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+372" enterkeyhint="done"><button class="share" id="share" type="button" data-t="share" hidden></button></div>
+      <div class="field" id="f-note" hidden><label for="note" data-t="note"></label><input id="note" enterkeyhint="done"></div>
+    </div>
+    <p class="err" id="e-name" data-t="errName" hidden></p>
+    <p class="err" id="e-phone" data-t="errPhone" hidden></p>
+    <button class="addnote" id="addnote" type="button" data-t="addNote"></button>
+    <p class="foot" id="fine"></p>
   </section>
 
-  <section class="screen done">
-    <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-t="sent"></span></div>
-    <h1 data-t="hDone"></h1>
-    <p data-t="doneP"></p>
-    <div id="ticket2"></div>
+  <section class="screen" data-step="done">
+    <h1 data-t="sent"></h1>
+    <p class="lead" data-t="doneP"></p>
+    <div class="ticket" id="ticket2"></div>
   </section>
 </main>
 
-<div class="cta"><button id="cta" disabled></button></div>
+<div class="cta" hidden><button id="cta" type="button"></button></div>
 
 <script>
 const BASE = {
-  en: {openUntil:"open until {t}", closedToday:"closed today", hService:"Choose a service", hPro:"Choose a specialist",
-    hTime:"Choose a time", hConfirm:"Check and confirm", hDone:"See you there",
-    pay:"Card or cash on the spot. Nothing to pay now.", anyPro:"Anyone", anyRole:"First free",
-    nextFree:"next free", full:"fully booked", today:"today", tomorrow:"tomorrow",
-    morning:"Morning", afternoon:"Afternoon", evening:"Evening", nFree:"{n} free",
-    noFree:"Everything is taken this day. Try another date.", name:"Name", phone:"Phone",
-    note:"Note for the specialist", optional:"Optional",
-    fine:"Free cancellation up to 2 hours before. We'll remind you in this chat the day before and 2 hours before.",
-    cont:"Continue", request:"Book", sent:"Request sent",
-    doneP:"The confirmation arrives in the chat. Show this card when you arrive.", total:"Total", min:"min",
-    done:"Done", stepOf:"{a} of {b}",
-    oConfirm:"Add a client", oName:"Client name", oPhone:"Client phone (optional)",
-    oFine:"For phone calls and walk-ins. The time is blocked so nobody else can book it.", oCta:"Add to schedule"},
-  ru: {openUntil:"открыто до {t}", closedToday:"сегодня закрыто", hService:"Выберите услугу", hPro:"Выберите мастера",
-    hTime:"Выберите время", hConfirm:"Проверьте запись", hDone:"До встречи!",
-    pay:"Оплата на месте картой или наличными. Сейчас платить не нужно.", anyPro:"Любой мастер", anyRole:"Первый свободный",
-    nextFree:"ближайшее", full:"всё занято", today:"сегодня", tomorrow:"завтра",
-    morning:"Утро", afternoon:"День", evening:"Вечер", nFree:"{n} своб.",
-    noFree:"В этот день всё занято. Выберите другую дату.", name:"Имя", phone:"Телефон",
-    note:"Пожелание мастеру", optional:"Необязательно",
-    fine:"Бесплатная отмена не позже чем за 2 часа. Напомним в этом чате за день и за 2 часа.",
-    cont:"Далее", request:"Записаться", sent:"Заявка отправлена",
-    doneP:"Подтверждение придёт в чат. Покажите эту карточку, когда придёте.", total:"Итого", min:"мин",
-    done:"Готово", stepOf:"{a} из {b}",
-    oConfirm:"Запись клиента", oName:"Имя клиента", oPhone:"Телефон клиента (необязательно)",
-    oFine:"Для записей по телефону и живой очереди. Время займётся, и никто другой его не возьмёт.", oCta:"Добавить в расписание"},
-  et: {openUntil:"avatud kuni {t}", closedToday:"täna suletud", hService:"Vali teenus", hPro:"Vali meister",
-    hTime:"Vali aeg", hConfirm:"Kontrolli broneeringut", hDone:"Kohtumiseni!",
-    pay:"Maksad kohapeal kaardi või sularahaga. Praegu pole vaja maksta.", anyPro:"Ükskõik kes", anyRole:"Esimene vaba",
-    nextFree:"järgmine vaba", full:"kõik täis", today:"täna", tomorrow:"homme",
-    morning:"Hommik", afternoon:"Päev", evening:"Õhtu", nFree:"{n} vaba",
-    noFree:"Sel päeval on kõik täis. Vali teine kuupäev.", name:"Nimi", phone:"Telefon",
-    note:"Soov meistrile", optional:"Valikuline",
-    fine:"Tasuta tühistamine kuni 2 tundi enne. Tuletame siin vestluses meelde päev ja 2 tundi enne.",
-    cont:"Edasi", request:"Broneeri", sent:"Päring saadetud",
-    doneP:"Kinnitus tuleb vestlusesse. Näita seda kaarti kohale jõudes.", total:"Kokku", min:"min",
-    done:"Valmis", stepOf:"{a}/{b}",
-    oConfirm:"Kliendi broneering", oName:"Kliendi nimi", oPhone:"Kliendi telefon (valikuline)",
-    oFine:"Telefoni teel või kohapeal tulnud klientidele. Aeg võetakse kinni, et keegi teine seda ei broneeriks.", oCta:"Lisa graafikusse"},
+  en: {openUntil:"Open until {t}", opensAt:"Opens at {t}", closedNow:"Closed now", closedToday:"Closed today", oMode:"Owner mode", stepOf:"Step {a} of {b}",
+    hService:"Choose a service", pay:"Pay at the shop, by card or cash.",
+    hPro:"Choose a specialist", anyPro:"Anyone", anyRole:"All free times", nextFree:"Next free", full:"Fully booked",
+    hTime:"Choose a time", hTimeMove:"Choose a new time", what:"{svc} with {pro}", whatAny:"{svc}, anyone",
+    today:"today", tomorrow:"tomorrow", morning:"Morning", afternoon:"Afternoon", evening:"Evening",
+    noFree:"Everything is taken on this day.", jumpTo:"Earliest free time: {d}",
+    hConfirm:"Check your booking", mConfirm:"Change your time", oConfirm:"Booking for a client",
+    name:"Name", phone:"Phone", oNamePh:"Client's name", oPhonePh:"Optional",
+    share:"Use Telegram number", addNote:"Add a note", note:"Note", notePh:"Optional",
+    errName:"Add your name so the salon knows who's coming.", errPhone:"Add a phone number so the salon can reach you.",
+    fine:"You can cancel or move it in the chat up to 2 hours before. We'll remind you the day before and 2 hours before.",
+    oFine:"The time is blocked right away, so nobody can book it in the bot.",
+    request:"Book for {t}", mCta:"Move to {t}", oCta:"Add to schedule",
+    sent:"Request sent", doneP:"The confirmation arrives in the chat.", min:"min",
+    useKeyboard:"To send the booking, close this window and tap “Book” at the bottom of the chat."},
+  ru: {openUntil:"Открыто до {t}", opensAt:"Откроется в {t}", closedNow:"Сейчас закрыто", closedToday:"Сегодня выходной", oMode:"Режим владельца", stepOf:"Шаг {a} из {b}",
+    hService:"Выберите услугу", pay:"Оплата на месте, картой или наличными.",
+    hPro:"Выберите мастера", anyPro:"Любой мастер", anyRole:"Всё свободное время", nextFree:"Ближайшее", full:"Всё занято",
+    hTime:"Выберите время", hTimeMove:"Выберите новое время", what:"{svc}, мастер {pro}", whatAny:"{svc}, любой мастер",
+    today:"сегодня", tomorrow:"завтра", morning:"Утро", afternoon:"День", evening:"Вечер",
+    noFree:"В этот день всё занято.", jumpTo:"Ближайшее свободное время: {d}",
+    hConfirm:"Проверьте запись", mConfirm:"Перенос записи", oConfirm:"Запись клиента",
+    name:"Имя", phone:"Телефон", oNamePh:"Имя клиента", oPhonePh:"Необязательно",
+    share:"Взять из Telegram", addNote:"Добавить пожелание мастеру", note:"Пожелание", notePh:"Необязательно",
+    errName:"Напишите, как к вам обращаться.", errPhone:"Добавьте номер телефона, чтобы салон мог с вами связаться.",
+    fine:"Отменить или перенести запись можно в чате, не позже чем за 2 часа. Напомним накануне и за 2 часа до визита.",
+    oFine:"Время сразу займётся, и в боте его уже никто не выберет.",
+    request:"Записаться на {t}", mCta:"Перенести на {t}", oCta:"Добавить в расписание",
+    sent:"Заявка отправлена", doneP:"Подтверждение придёт в чат.", min:"мин",
+    useKeyboard:"Чтобы отправить заявку, закройте это окно и нажмите «Записаться» внизу чата."},
+  et: {openUntil:"Avatud kuni {t}", opensAt:"Avatakse kell {t}", closedNow:"Praegu suletud", closedToday:"Täna suletud", oMode:"Omaniku režiim", stepOf:"Samm {a}/{b}",
+    hService:"Vali teenus", pay:"Maksad kohapeal, kaardi või sularahaga.",
+    hPro:"Vali meister", anyPro:"Ükskõik milline meister", anyRole:"Kõik vabad ajad", nextFree:"Lähim", full:"Kõik täis",
+    hTime:"Vali aeg", hTimeMove:"Vali uus aeg", what:"{svc}, meister {pro}", whatAny:"{svc}, ükskõik milline meister",
+    today:"täna", tomorrow:"homme", morning:"Hommik", afternoon:"Päev", evening:"Õhtu",
+    noFree:"Sel päeval on kõik ajad täis.", jumpTo:"Lähim vaba aeg: {d}",
+    hConfirm:"Kontrolli broneeringut", mConfirm:"Aja muutmine", oConfirm:"Kliendi broneering",
+    name:"Nimi", phone:"Telefon", oNamePh:"Kliendi nimi", oPhonePh:"Valikuline",
+    share:"Võta Telegramist", addNote:"Lisa soov meistrile", note:"Soov", notePh:"Valikuline",
+    errName:"Kirjuta, kuidas sind kutsuda.", errPhone:"Lisa telefoninumber, et salong saaks sinuga ühendust võtta.",
+    fine:"Tühistada või aega muuta saab vestluses kuni 2 tundi enne. Tuletame meelde päev enne ja 2 tundi enne visiiti.",
+    oFine:"Aeg võetakse kohe kinni ja botis seda enam keegi valida ei saa.",
+    request:"Broneeri kell {t}", mCta:"Muuda ajaks {t}", oCta:"Lisa graafikusse",
+    sent:"Päring saadetud", doneP:"Kinnitus tuleb vestlusesse.", min:"min",
+    useKeyboard:"Broneeringu saatmiseks sulge see aken ja vajuta vestluse all „Broneeri“."},
 };
 
 const tg = window.Telegram && Telegram.WebApp;
-const inTg = !!(tg && tg.initData);
+// Opened from a chat keyboard button, Telegram may leave initData empty, so check the platform too.
+const inTg = !!(tg && (tg.initData || (tg.platform && tg.platform !== "unknown")));
 const params = new URLSearchParams(location.search);
-const LANG = BASE[params.get("lang")] ? params.get("lang") : (BASE[(navigator.language||"").slice(0,2)] ? navigator.language.slice(0,2) : "en");
+const pickLang = l => (l && BASE[l]) ? l : null;
+const LANG = pickLang(params.get("lang")) || pickLang((navigator.language || "").slice(0, 2)) || "en";
 const LOCALE = {ru:"ru-RU", et:"et-EE", en:"en-GB"}[LANG];
 const OWNER = params.get("owner") === "1";
+let MOVE = OWNER ? "" : (params.get("move") || "");
+const ver = v => { try { return inTg && tg.isVersionAtLeast(v); } catch (e) { return false; } };
 document.documentElement.lang = LANG;
+if (!inTg && (params.get("theme") === "dark" || (!params.get("theme") && matchMedia("(prefers-color-scheme: dark)").matches)))
+  document.documentElement.classList.add("dark");
 
-// occupied slots from the bot: pro~YYYYMMDD~hexmask (bit i = slot starting at i*STEP minutes)
+// Occupied slots from the bot: pro~YYYYMMDD~hexmask, bit i = slot starting at i*STEP minutes.
 const TAKEN = new Map();
-(params.get("t")||"").split(".").filter(Boolean).forEach(e => {
-  const [p,d,h] = e.split("~");
-  if (p && d && h) TAKEN.set(`${p}|${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`, parseInt(h,16));
+(params.get("t") || "").split(".").filter(Boolean).forEach(e => {
+  const [p, d, h] = e.split("~");
+  if (p && d && h) TAKEN.set(`${p}|${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, parseInt(h, 16));
 });
 
-let CFG, S, STEP, SERVICES, PROS;
-const state = {step:0, service:null, pro:null, date:null, time:null};
+let CFG, S, STEP, SERVICES, PROS, FLOW;
+const state = {step:null, service:null, pro:null, date:null, time:null, phoneShared:false, tried:false};
 const $ = s => document.querySelector(s);
-const screens = [...document.querySelectorAll(".screen")];
-const haptic = (t="light") => { try{ tg.HapticFeedback.impactOccurred(t) }catch(e){} };
-const tick = () => { try{ tg.HapticFeedback.selectionChanged() }catch(e){} };
-const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_,k) => o[k]);
+const $$ = s => [...document.querySelectorAll(s)];
+const haptic = (t = "light") => { try { tg.HapticFeedback.impactOccurred(t); } catch (e) {} };
+const tick = () => { try { tg.HapticFeedback.selectionChanged(); } catch (e) {} };
+const notify = t => { try { tg.HapticFeedback.notificationOccurred(t); } catch (e) {} };
+const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
 const L = v => (v && typeof v === "object") ? (v[LANG] ?? v.en ?? Object.values(v)[0]) : (v ?? "");
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[c]));
+const capFirst = s => s.charAt(0).toUpperCase() + s.slice(1);
+const money = x => (CFG.currency || "€") + x;
 
-const iso = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-const toMin = t => { const [h,m] = t.split(":").map(Number); return h*60+m; };
-const hhmm = m => String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
-const dayOf = k => new Date(k+"T12:00");
-const longDate = k => dayOf(k).toLocaleDateString(LOCALE, {weekday:"long", day:"numeric", month:"long"});
-const svc = () => SERVICES.find(s => s.id === state.service);
-const dur = () => svc() ? svc().min : STEP;
+const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const dayOf = k => new Date(k + "T12:00");
+const days14 = () => Array.from({length:14}, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return iso(d); });
+const longDate = k => capFirst(dayOf(k).toLocaleDateString(LOCALE, {weekday:"long", day:"numeric", month:"long"}));
+function shortWhen(k, t){
+  const i = days14().indexOf(k);
+  const day = i === 0 ? S.today : i === 1 ? S.tomorrow : dayOf(k).toLocaleDateString(LOCALE, {day:"numeric", month:"short"});
+  return capFirst(day) + ", " + t;
+}
 
+// availability: same rules as the bot (bot.py fits)
 function hoursFor(k){ const h = CFG.hours[String(dayOf(k).getDay())]; return h ? [toMin(h[0]), toMin(h[1])] : null; }
-const inBreak = m => (CFG.breaks||[]).some(([a,b]) => m >= toMin(a) && m < toMin(b));
-const occ = (p,k,i) => { const m = TAKEN.get(`${p}|${k}`); return m ? Math.floor(m / 2**i) % 2 === 1 : false; };
+const inBreak = m => (CFG.breaks || []).some(([a, b]) => m >= toMin(a) && m < toMin(b));
+const occ = (p, k, i) => { const m = TAKEN.get(`${p}|${k}`); return m ? Math.floor(m / 2 ** i) % 2 === 1 : false; };
 function fits(p, k, t, min){
   const h = hoursFor(k), s = toMin(t);
   if (!h || s < h[0] || s + min > h[1]) return false;
-  for (let x = 0; x < Math.ceil(min/STEP); x++){ const m = s + x*STEP; if (inBreak(m) || occ(p,k,m/STEP)) return false; }
+  for (let x = 0; x < Math.ceil(min / STEP); x++){ const m = s + x * STEP; if (inBreak(m) || occ(p, k, m / STEP)) return false; }
   return true;
 }
 function startTimes(k){
@@ -255,176 +294,256 @@ function startTimes(k){
   if (h) for (let m = h[0]; m + STEP <= h[1]; m += STEP) if (!inBreak(m)) out.push(hhmm(m));
   return out;
 }
-const isPast = (k,t) => new Date(`${k}T${t}:00`) < new Date(Date.now() + (OWNER ? -15 : 20)*60*1000);
-const freeFor = (pid,k,t) => !isPast(k,t) && (pid === "any" ? PROS.some(p => fits(p.id,k,t,dur())) : fits(pid,k,t,dur()));
-const free = (k,t) => freeFor(state.pro,k,t);
-const days14 = () => Array.from({length:14}, (_,i) => { const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+i); return iso(d); });
-
-function nextFree(pid){
-  const ds = days14();
-  for (let i = 0; i < ds.length; i++){
-    const t = startTimes(ds[i]).find(t => freeFor(pid, ds[i], t));
-    if (t) return {when: i===0 ? S.today : i===1 ? S.tomorrow : dayOf(ds[i]).toLocaleDateString(LOCALE,{weekday:"short"}), t};
-  }
-  return null;
+const svc = () => SERVICES.find(s => s.id === state.service);
+const proById = id => PROS.find(p => p.id === id);
+const dur = () => svc() ? svc().min : STEP;
+const isPast = (k, t) => new Date(`${k}T${t}:00`) < new Date(Date.now() + (OWNER ? -15 : 20) * 60000);
+const freeFor = (pid, k, t) => !isPast(k, t) && (pid === "any" ? PROS.some(p => fits(p.id, k, t, dur())) : fits(pid, k, t, dur()));
+const freeTimes = (pid, k) => startTimes(k).filter(t => freeFor(pid, k, t));
+function nextFree(pid){ for (const k of days14()){ const t = freeTimes(pid, k)[0]; if (t) return {k, t}; } return null; }
+const whatLine = () => state.pro === "any" ? fmt(S.whatAny, {svc:L(svc().name)}) : fmt(S.what, {svc:L(svc().name), pro:proById(state.pro).name});
+function pickPro(){
+  if (state.pro !== "any") return state.pro;
+  const p = PROS.find(p => fits(p.id, state.date, state.time, dur()));
+  return (p || PROS[0]).id;
 }
+
+const ANY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c2.4-.3 4.4 1.2 5 4.3"/></svg>';
 
 function renderServices(){
   $("#services").innerHTML = SERVICES.map(s => `
-    <button class="row ${state.service===s.id?"sel":""}" data-id="${s.id}" aria-pressed="${state.service===s.id}">
-      <span class="radio"></span>
-      <span><span class="t">${esc(L(s.name))}</span><span class="d" style="display:block">${esc(L(s.desc))}</span></span>
-      <span class="price">${CFG.currency||"€"}${s.price}<small>${s.min} ${S.min}</small></span>
+    <button class="row ${state.service === s.id ? "sel" : ""}" data-id="${esc(s.id)}" aria-pressed="${state.service === s.id}">
+      <span class="main"><span class="t">${esc(L(s.name))}</span><span class="d">${esc(L(s.desc))}</span></span>
+      <span class="side"><b>${money(s.price)}</b><small>${s.min} ${S.min}</small></span>
     </button>`).join("");
-  document.querySelectorAll("#services .row").forEach(el => el.onclick = () => {
-    state.service = el.dataset.id; state.time = null; state.date = null; tick(); renderServices(); update(); });
+  $$("#services .row").forEach(el => el.onclick = () => {
+    if (state.service !== el.dataset.id){ state.service = el.dataset.id; state.date = state.time = null; }
+    tick(); renderServices(); advance();
+  });
 }
 
 function renderPros(){
-  const rows = [...PROS, {id:"any", name:S.anyPro, role:S.anyRole}];
+  $("#pro-what").textContent = L(svc().name) + ", " + svc().min + " " + S.min;
+  const rows = [{id:"any", name:S.anyPro, role:S.anyRole}, ...PROS];
   $("#pros").innerHTML = rows.map(p => { const n = nextFree(p.id); return `
-    <button class="row pro ${state.pro===p.id?"sel":""}" data-id="${p.id}" aria-pressed="${state.pro===p.id}">
-      <span class="radio"></span>
-      <span class="av">${p.id==="any" ? "–" : esc(p.name[0])}</span>
-      <span><span class="t">${esc(p.name)}</span><span class="d" style="display:block">${esc(L(p.role))}</span></span>
-      <span class="next">${n ? `<small>${S.nextFree}</small>${n.when} ${n.t}` : `<small>${S.full}</small>`}</span>
+    <button class="row ${state.pro === p.id ? "sel" : ""}" data-id="${esc(p.id)}" aria-pressed="${state.pro === p.id}">
+      <span class="av">${p.id === "any" ? ANY_ICON : p.photo ? `<img src="${esc(p.photo)}" alt="">` : esc(p.name[0])}</span>
+      <span class="main"><span class="t">${esc(p.name)}</span><span class="d">${esc(L(p.role))}</span></span>
+      <span class="side">${n ? `<small>${S.nextFree}</small><small>${shortWhen(n.k, n.t)}</small>` : `<small>${S.full}</small>`}</span>
     </button>`; }).join("");
-  document.querySelectorAll("#pros .row").forEach(el => el.onclick = () => {
-    state.pro = el.dataset.id; state.time = null; state.date = null; tick(); renderPros(); update(); });
+  $$("#pros .row").forEach(el => el.onclick = () => {
+    if (state.pro !== el.dataset.id){ state.pro = el.dataset.id; state.date = state.time = null; }
+    tick(); renderPros(); advance();
+  });
 }
 
-function renderDates(){
-  const ds = days14();
-  const has = k => startTimes(k).some(t => free(k,t));
-  if (!state.date) state.date = ds.find(has) || ds[0];
-  $("#dates").innerHTML = ds.map(k => { const off = !hoursFor(k) || !has(k), d = dayOf(k); return `
-    <button class="date ${off?"off":""} ${state.date===k?"sel":""}" data-d="${k}" ${off?'aria-disabled="true"':""}>
-      <span class="w">${d.toLocaleDateString(LOCALE,{weekday:"short"})}</span><span class="dn">${String(d.getDate()).padStart(2,"0")}</span>
+function renderTime(){
+  $("#time-what").textContent = whatLine();
+  const ds = days14(), has = k => freeTimes(state.pro, k).length > 0;
+  if (!state.date || !has(state.date)) state.date = ds.find(has) || ds[0];
+  $("#dates").innerHTML = ds.map(k => { const d = dayOf(k), off = !has(k); return `
+    <button class="date ${state.date === k ? "sel" : ""}" data-d="${k}" ${off ? "disabled" : ""} aria-label="${esc(longDate(k))}">
+      <span class="w">${d.toLocaleDateString(LOCALE, {weekday:"short"})}</span><span class="n">${d.getDate()}</span>
     </button>`; }).join("");
-  document.querySelectorAll(".date").forEach(el => el.onclick = () => { state.date = el.dataset.d; state.time = null; tick(); renderDates(); update(); });
+  $$(".date").forEach(el => el.onclick = () => { state.date = el.dataset.d; state.time = null; tick(); renderTime(); });
+  const sel = $(".date.sel");
+  if (sel) $("#dates").scrollLeft = sel.offsetLeft - $("#dates").clientWidth / 2 + sel.clientWidth / 2;
+  $("#dayline").textContent = longDate(state.date);
   renderSlots();
 }
 
 function renderSlots(){
-  const ts = startTimes(state.date);
-  if (!ts.some(t => free(state.date,t))){ $("#slots").innerHTML = `<p class="empty">${S.noFree}</p>`; return; }
-  const parts = [[S.morning, t=>t<"12:00"], [S.afternoon, t=>t>="12:00"&&t<"17:00"], [S.evening, t=>t>="17:00"]];
-  $("#slots").innerHTML = parts.map(([label,f]) => {
-    const part = ts.filter(f); if (!part.length) return "";
-    const n = part.filter(t => free(state.date,t)).length;
-    return `<div class="part"><h3>${label}<small>${fmt(S.nFree,{n})}</small></h3><div class="slots">` +
-      part.map(t => `<button class="slot ${free(state.date,t)?"":"taken"} ${state.time===t?"sel":""}" data-t="${t}">${t}</button>`).join("") +
-      `</div></div>`;
+  const ts = freeTimes(state.pro, state.date);
+  if (!ts.length){
+    const n = nextFree(state.pro);
+    $("#slots").innerHTML = `<div class="empty">${S.noFree}${n ? `<button class="jump" id="jump">${esc(fmt(S.jumpTo, {d:longDate(n.k)}))}</button>` : ""}</div>`;
+    if (n) $("#jump").onclick = () => { state.date = n.k; tick(); renderTime(); };
+    return;
+  }
+  const parts = [[S.morning, t => t < "12:00"], [S.afternoon, t => t >= "12:00" && t < "17:00"], [S.evening, t => t >= "17:00"]];
+  $("#slots").innerHTML = parts.map(([label, f]) => {
+    const p = ts.filter(f);
+    return p.length ? `<div class="part"><h3>${label}</h3><div class="slots">` +
+      p.map(t => `<button class="slot ${state.time === t ? "sel" : ""}" data-t="${t}">${t}</button>`).join("") + `</div></div>` : "";
   }).join("");
-  document.querySelectorAll(".slot").forEach(el => el.onclick = () => { state.time = el.dataset.t; haptic(); renderSlots(); update(); });
+  $$(".slot").forEach(el => el.onclick = () => { state.time = el.dataset.t; haptic(); renderSlots(); advance(); });
 }
 
-function pickPro(){
-  if (state.pro !== "any") return state.pro;
-  const p = PROS.find(p => fits(p.id, state.date, state.time, dur()));
-  return p ? p.id : PROS[0].id;
+function ticketHtml(){
+  const s = svc(), p = proById(pickPro());
+  return `<div class="tmain">
+      <div class="shop">${esc(CFG.shop)}</div>
+      <div class="time">${state.time}<span>– ${hhmm(toMin(state.time) + s.min)}</span></div>
+      <div class="day">${esc(longDate(state.date))}</div>
+      <div class="what"><span>${esc(fmt(S.what, {svc:L(s.name), pro:p.name}))}</span><b>${money(s.price)}</b></div>
+    </div><div class="stub" aria-hidden="true"></div>`;
 }
 
-function ticket(proId){
-  const s = svc(), p = PROS.find(x => x.id === proId), end = hhmm(toMin(state.time) + s.min);
-  return `<div class="ticket">
-    <div class="main">
-      <div class="lbl">${esc(CFG.short || CFG.shop)} · ${esc(CFG.address)}</div>
-      <div class="when">${state.time}<span style="font-size:16px;opacity:.55"> – ${end}</span></div>
-      <div class="day">${longDate(state.date)}</div>
-      <div class="what">${esc(L(s.name))} · ${esc(p ? p.name : S.anyPro)} · <span class="mono">${s.min} ${S.min}</span></div>
-    </div>
-    <div class="stub"><span class="lbl">${S.total}</span><b>${CFG.currency||"€"}${s.price}</b></div>
-  </div>`;
+function renderConfirm(){ $("#ticket").innerHTML = ticketHtml(); syncShare(); }
+
+function applyMode(){
+  $("#h-time").textContent = MOVE ? S.hTimeMove : S.hTime;
+  $("#h-confirm").textContent = OWNER ? S.oConfirm : MOVE ? S.mConfirm : S.hConfirm;
+  if (state.step) update();
 }
 
-function canContinue(){
-  const phoneOk = $("#phone").value.replace(/\D/g,"").length >= 7;
-  return [!!state.service, !!state.pro, !!(state.date && state.time),
-          $("#name").value.trim().length > 1 && (OWNER || phoneOk), false][state.step];
-}
+const ctaLabel = () => !state.time ? "" : OWNER ? S.oCta : fmt(MOVE ? S.mCta : S.request, {t:state.time});
 
 function update(){
-  document.querySelectorAll("#bars i").forEach((el,i) => el.classList.toggle("on", i <= state.step));
-  $("#stepname").textContent = state.step < 4 ? fmt(S.stepOf, {a:state.step+1, b:4}) : S.done;
-  const ok = canContinue(), last = state.step === 3;
-  const label = last ? (OWNER ? S.oCta : S.request) : S.cont;
-  $("#cta").disabled = !ok;
-  $("#cta").innerHTML = last ? `${label}<span class="mono">${CFG.currency||"€"}${svc().price}</span>` : label;
-  document.querySelector(".cta").hidden = state.step === 4;
+  const i = FLOW.indexOf(state.step), done = state.step === "done";
+  $("#bars").innerHTML = FLOW.map((_, j) => `<i class="${done || j <= i ? "on" : ""}"></i>`).join("");
+  $("#stepno").textContent = done ? "" : fmt(S.stepOf, {a:i + 1, b:FLOW.length});
+  const onConfirm = state.step === "confirm";
+  $("#cta").textContent = ctaLabel();
+  document.querySelector(".cta").hidden = !onConfirm || inTg;
   if (inTg){
-    if (state.step === 4){ tg.MainButton.hide(); tg.BackButton.hide(); return; }
-    tg.MainButton.setText(last ? `${label} · ${CFG.currency||"€"}${svc().price}` : label);
-    if (state.step === 0 && !ok) tg.MainButton.hide(); else { tg.MainButton.show(); ok ? tg.MainButton.enable() : tg.MainButton.disable(); }
-    state.step > 0 ? tg.BackButton.show() : tg.BackButton.hide();
+    if (onConfirm){ tg.MainButton.setText(ctaLabel()); tg.MainButton.enable(); tg.MainButton.show(); }
+    else tg.MainButton.hide();
+    (i > 0 && !done) ? tg.BackButton.show() : tg.BackButton.hide();
   }
 }
 
-function show(i){
-  state.step = i;
-  screens.forEach((s,j) => s.classList.toggle("show", j === i));
-  if (i === 0) renderServices();
-  if (i === 1) renderPros();
-  if (i === 2) renderDates();
-  if (i === 3) $("#ticket").innerHTML = ticket(state.pro === "any" ? null : state.pro);
+function show(step, back = false){
+  state.step = step;
+  $$(".screen").forEach(s => { const on = s.dataset.step === step; s.classList.toggle("show", on); s.classList.toggle("back", on && back); });
+  if (step === "service") renderServices();
+  if (step === "pro") renderPros();
+  if (step === "time") renderTime();
+  if (step === "confirm") renderConfirm();
   window.scrollTo({top:0});
   update();
 }
-
-function next(){
-  if (!canContinue()) return;
-  haptic("medium");
-  if (state.step < 3) return show(state.step + 1);
-  const payload = {service:state.service, pro:pickPro(), any:state.pro==="any", date:state.date, time:state.time, owner:OWNER,
-    name:$("#name").value.trim().slice(0,60), phone:$("#phone").value.trim().slice(0,30), note:$("#note").value.trim().slice(0,200)};
-  if (inTg){ try{ tg.HapticFeedback.notificationOccurred("success") }catch(e){} tg.sendData(JSON.stringify(payload)); return; }
-  $("#ticket2").innerHTML = ticket(payload.pro);
-  show(4);
+let advancing = false;
+function advance(){
+  const next = FLOW[FLOW.indexOf(state.step) + 1];
+  if (!next || advancing) return;
+  advancing = true;
+  setTimeout(() => { advancing = false; show(next); }, 140);  // let the tap register visibly first
 }
-function back(){ if (state.step > 0){ tick(); show(state.step - 1); } }
+function back(){ const i = FLOW.indexOf(state.step); if (i > 0 && state.step !== "done"){ tick(); show(FLOW[i - 1], true); } }
+
+// name and phone are remembered (Telegram cloud storage, then this device) and passed in by the bot
+const store = {
+  cloud: () => ver("6.9") && tg.CloudStorage,
+  get(keys, cb){
+    const local = () => { const o = {}; keys.forEach(k => { try { o[k] = localStorage.getItem("bk_" + k) || ""; } catch (e) {} }); cb(o); };
+    if (store.cloud()){ try { tg.CloudStorage.getItems(keys, (err, v) => err ? local() : cb(v || {})); return; } catch (e) {} }
+    local();
+  },
+  set(obj){
+    for (const [k, v] of Object.entries(obj)){
+      try { if (store.cloud()) tg.CloudStorage.setItem(k, v); } catch (e) {}
+      try { localStorage.setItem("bk_" + k, v); } catch (e) {}
+    }
+  },
+};
+const phoneOk = () => OWNER || state.phoneShared || $("#phone").value.replace(/\D/g, "").length >= 7;
+function syncShare(){ $("#share").hidden = OWNER || !(inTg && ver("6.9") && tg.requestContact) || phoneOk(); }
+function check(){
+  const nameOk = $("#name").value.trim().length > 1, pOk = phoneOk();
+  if (state.tried){
+    $("#f-name").classList.toggle("bad", !nameOk); $("#e-name").hidden = nameOk;
+    $("#f-phone").classList.toggle("bad", !pOk); $("#e-phone").hidden = pOk;
+  }
+  return {nameOk, pOk};
+}
+function submit(){
+  if (state.step !== "confirm") return;
+  state.tried = true;
+  const {nameOk, pOk} = check();
+  if (!nameOk || !pOk){ notify("error"); (nameOk ? $("#phone") : $("#name")).focus(); return; }
+  const name = $("#name").value.trim().slice(0, 60), phone = $("#phone").value.trim().slice(0, 30);
+  const payload = {service:state.service, pro:pickPro(), any:state.pro === "any", date:state.date, time:state.time,
+    owner:OWNER, move:MOVE || undefined, name, phone, note:$("#note").value.trim().slice(0, 200)};
+  if (inTg && tg.initDataUnsafe && tg.initDataUnsafe.query_id){ notify("error"); tg.showAlert(S.useKeyboard); return; }
+  if (!OWNER) store.set(Object.assign({name, phone}, MOVE ? {["mv" + MOVE]:"1"} : {}));
+  if (inTg){ notify("success"); tg.sendData(JSON.stringify(payload)); return; }
+  $("#ticket2").innerHTML = ticketHtml();
+  show("done");
+}
 
 function init(cfg){
   CFG = cfg; STEP = cfg.step || 30; SERVICES = cfg.services; PROS = cfg.pros;
-  S = Object.assign({}, BASE.en, BASE[LANG], (cfg.texts||{})[LANG]);
+  S = Object.assign({}, BASE.en, BASE[LANG], (cfg.texts || {})[LANG]);
+  for (const [k, v] of Object.entries(cfg.ticket || {})) document.documentElement.style.setProperty("--" + k, v);
+  FLOW = PROS.length > 1 ? ["service", "pro", "time", "confirm"] : ["service", "time", "confirm"];
+  if (PROS.length === 1) state.pro = PROS[0].id;
   document.title = cfg.shop;
   $("#loading").remove();
-  document.querySelectorAll("[data-t]").forEach(el => el.textContent = S[el.dataset.t]);
-  $("#brand").textContent = cfg.short || cfg.shop;
-  const h = hoursFor(iso(new Date()));
-  $("#open").textContent = cfg.address.split(",")[0] + " · " + (h ? fmt(S.openUntil, {t:hhmm(h[1])}) : S.closedToday);
-  $("#h-confirm").textContent = OWNER ? S.oConfirm : S.hConfirm;
-  $("#lbl-name").textContent = OWNER ? S.oName : S.name;
-  $("#lbl-phone").textContent = OWNER ? S.oPhone : S.phone;
+  $$("[data-t]").forEach(el => el.textContent = S[el.dataset.t]);
+  $("#shop").textContent = cfg.shop;
+  const h = hoursFor(iso(new Date())), n = new Date().getHours() * 60 + new Date().getMinutes();
+  $("#status").textContent = OWNER ? S.oMode : !h ? S.closedToday : n < h[0] ? fmt(S.opensAt, {t:hhmm(h[0])})
+    : n < h[1] ? fmt(S.openUntil, {t:hhmm(h[1])}) : S.closedNow;
+  applyMode();
   $("#fine").textContent = OWNER ? S.oFine : S.fine;
-  $("#note").placeholder = S.optional;
+  $("#note").placeholder = S.notePh;
+  if (OWNER){ $("#name").placeholder = S.oNamePh; $("#phone").placeholder = S.oPhonePh; }
 
   if (inTg){
     document.body.classList.add("tg");
     tg.ready(); tg.expand();
-    try { tg.setHeaderColor("#161513"); tg.setBackgroundColor("#161513"); tg.setBottomBarColor && tg.setBottomBarColor("#161513"); } catch(e){}
-    tg.MainButton.setParams({color:"#efe9de", text_color:"#161513"});
-    tg.MainButton.onClick(next);
+    try { tg.setHeaderColor("secondary_bg_color"); tg.setBackgroundColor("secondary_bg_color"); } catch (e) {}
+    try { if (ver("7.10")) tg.setBottomBarColor("secondary_bg_color"); } catch (e) {}
+    try { if (ver("7.7")) tg.disableVerticalSwipes(); } catch (e) {}
+    tg.MainButton.onClick(submit);
     tg.BackButton.onClick(back);
-    const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
-    if (u && !OWNER) $("#name").value = u.first_name || "";
   }
-  $("#cta").onclick = next;
-  ["#name","#phone"].forEach(s => $(s).addEventListener("input", update));
+  $("#cta").onclick = submit;
+  $$(".field").forEach(f => f.addEventListener("click", e => { if (e.target === f) f.querySelector("input").focus(); }));
+  $("#name").addEventListener("keydown", e => { if (e.key === "Enter") $("#phone").focus(); });
+  ["#phone", "#note"].forEach(s => $(s).addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); }));
+  ["#name", "#phone"].forEach(s => $(s).addEventListener("input", () => { check(); syncShare(); }));
+  $("#addnote").onclick = () => { $("#addnote").hidden = true; $("#f-note").hidden = false; $("#note").focus(); };
+  $("#share").onclick = () => tg.requestContact((ok, res) => {
+    if (!ok) return;
+    const c = res && res.responseUnsafe && res.responseUnsafe.contact;
+    if (c && c.phone_number){ const p = String(c.phone_number); $("#phone").value = p.startsWith("+") ? p : "+" + p; }
+    else state.phoneShared = true;  // the number went to the chat; the bot fills it in
+    check(); syncShare();
+  });
 
-  // Preview helpers for screenshots: ?step=N&demo=1
-  const jump = +params.get("step");
-  if (params.get("demo") || jump){ state.service = "fade"; state.pro = "liis"; }
-  show(0);
-  if (jump){
-    show(1);
-    if (jump >= 2){ show(2); const f = [...document.querySelectorAll(".slot:not(.taken)")][2]; state.time = f && f.dataset.t; renderSlots(); update(); }
-    if (jump >= 3){ if (!$("#name").value) $("#name").value = "Arseni"; $("#phone").value = "+372 5123 4567"; $("#note").value = "…"; show(3); }
-    if (jump >= 4) next();
+  if (!OWNER){
+    const nm = params.get("nm") || "", ph = params.get("ph") || "";
+    const u = inTg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+    $("#name").value = nm || (u && u.first_name) || "";
+    $("#phone").value = ph;
+    store.get(["name", "phone"], v => {
+      if (!nm && v.name) $("#name").value = v.name;
+      if (!$("#phone").value && v.phone) $("#phone").value = v.phone;
+      syncShare();
+    });
+    if (MOVE) store.get(["mv" + MOVE], v => { if (v["mv" + MOVE] === "1"){ MOVE = ""; applyMode(); } });
   }
+
+  // moving a booking, or "book again": service and master are already known
+  let first = "service";
+  const sv = params.get("svc"), pv = params.get("pro");
+  if (sv && SERVICES.some(s => s.id === sv)){
+    state.service = sv; first = FLOW[1];
+    if (pv && (pv === "any" || PROS.some(p => p.id === pv))){ state.pro = pv; first = "time"; }
+  }
+
+  // preview helper for screenshots: ?step=pro|time|confirm|done
+  const jump = params.get("step");
+  if (jump){
+    state.service = state.service || SERVICES[Math.min(1, SERVICES.length - 1)].id;
+    if (jump !== "pro") state.pro = state.pro || PROS[Math.min(1, PROS.length - 1)].id;
+    if (jump === "confirm" || jump === "done"){
+      const k = days14().find(k => freeTimes(state.pro, k).length) || days14()[0];
+      state.date = k; state.time = freeTimes(state.pro, k)[1] || freeTimes(state.pro, k)[0];
+      if (!$("#name").value) $("#name").value = "Arseni";
+    }
+    show(jump === "done" ? "confirm" : jump);
+    if (params.get("err")){ $("#phone").value = ""; submit(); }
+    if (jump === "done"){ $("#phone").value = $("#phone").value || "+372 5123 4567"; submit(); }
+    return;
+  }
+  show(first);
 }
 
 fetch("config.json?v=" + Date.now()).then(r => r.json()).then(init)
-  .catch(() => { $("#loading").textContent = "Could not load. Please reopen."; });
+  .catch(() => { $("#loading").textContent = "Could not load the booking page. Close it and open it again."; });
 </script>
 </body>
 </html>

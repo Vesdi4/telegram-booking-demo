@@ -7,14 +7,16 @@ Try it: [@arseni_devbot](https://t.me/arseni_devbot)
 ![screens](screenshots/miniapp-steps.png)
 
 ## For clients
-- Book in an app-style screen inside Telegram: service, specialist, date, time
+- Book in a few taps inside Telegram: each choice moves straight to the next step, and only free times are shown
 - Live availability that respects service length, breaks and opening hours
+- Name and phone are remembered after the first booking, or shared from Telegram with one tap
+- One booking card in the chat with Add to calendar, Directions, Change time and Cancel. Cancel asks first, and a time change keeps the old booking until the new time is booked
 - Reminders the day before and 2 hours before
-- See, cancel or move their bookings
-- Write to the salon from the bot
+- Questions about prices, hours or the address get an answer straight away. Anything else goes to the salon, and the reply comes back in the chat
+- Follows the Telegram theme, light or dark
 
 ## For the owner
-- Every booking in Telegram with Confirm / Decline, or auto-confirm
+- Every booking in Telegram with Confirm / Decline, or auto-confirm. The card updates itself when the client changes the time or cancels
 - Add phone and walk-in clients through the same screen, so the time is blocked for others
 - Close a day for one person or the whole salon. The bot lists who to warn
 - Today, tomorrow and week schedule, plus a 09:00 morning digest
@@ -26,10 +28,10 @@ Try it: [@arseni_devbot](https://t.me/arseni_devbot)
 - If a client hasn't booked again after 4 weeks, the bot invites them back
 
 ## Demo mode
-With `DEMO=1` a visitor books as a client, sees what the owner receives, confirms it, and then gets the reminder, rating and win-back messages within about 30 seconds.
+With `DEMO=1` a visitor books as a client, sees what the owner receives, confirms it, and then gets the reminder, rating and win-back messages within about 30 seconds, in about 7 messages.
 
 ## Setup for a new business
-Everything is in `docs/config.json`: name, address, phone, hours, breaks, services with durations and prices, staff, review link, languages.
+Everything is in `docs/config.json`: name, address, phone, hours, breaks, services with durations and prices, staff, review link, directions link (`maps_url`, defaults to a map search for the address), ticket colours (`ticket`), and wording overrides per language (`texts` for the Mini App, `bot_texts` for the bot).
 
 ## Run it
 ```
