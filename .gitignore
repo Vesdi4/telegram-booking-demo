@@ -3,3 +3,4 @@
 venv/
 __pycache__/
 screenshots/make.html
+site/node_modules/

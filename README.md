@@ -42,3 +42,12 @@ export WEBAPP_URL=https://<you>.github.io/telegram-booking-demo/
 python bot.py
 ```
 The Mini App lives in `docs/` and is served by GitHub Pages. Tech: Python, python-telegram-bot 21, SQLite, plain HTML/CSS/JS with the Telegram WebApp API. Runs as a systemd service on a Raspberry Pi.
+
+## Website demo
+A one-page barbershop site where every "Book" button opens the bot: https://vesdi4.github.io/telegram-booking-demo/site/
+
+- RU/ET/EN, live "open until" status in Tallinn time, prices, barbers, reviews, hours, map and FAQ.
+- Uses the same services, prices, barbers and hours as `docs/config.json`.
+- Source in `site/` (Vite, React, Tailwind, shadcn/ui, Motion Primitives, Magic UI, Animate UI, React Bits). Text lives in `site/src/content.ts`.
+- Build with `cd site && npm install && npm run build`. The output goes to `docs/site/`, which GitHub Pages serves.
+- Marked `noindex`, because the shop, barbers and reviews are examples.
