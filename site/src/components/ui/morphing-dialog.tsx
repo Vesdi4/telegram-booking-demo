@@ -244,7 +244,7 @@ function MorphingDialogContainer({ children }: MorphingDialogContainerProps) {
         <>
           <motion.div
             key={`backdrop-${uniqueId}`}
-            className='fixed inset-0 h-full w-full bg-navy-deep/55 backdrop-blur-[2px]'
+            className='fixed inset-0 z-50 h-full w-full bg-navy-deep/55 backdrop-blur-[2px]'
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
