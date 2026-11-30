@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>North Cut Barbers</title>
+<title>Booking</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -116,101 +116,155 @@
   .done p{color:var(--text2);margin:-8px 0 24px}
   .done .ok{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ok);margin-bottom:12px}
   .done .ok svg{width:16px;height:16px}
+  .empty{padding:20px 16px;color:var(--muted);font-size:14px}
+  .date .x{font-size:10px;color:var(--muted);line-height:1}
+  .loading{padding:48px 20px;color:var(--muted)}
 </style>
 </head>
 <body>
 <header class="top">
-  <div class="brand"><b>North Cut</b><span id="open">Telliskivi 60 · open until 20:00</span></div>
+  <div class="brand"><b id="brand"></b><span id="open"></span></div>
   <div class="progress"><div class="bars" id="bars"><i></i><i></i><i></i><i></i></div><span class="stepname" id="stepname"></span></div>
 </header>
 
 <main>
+  <p class="loading" id="loading">…</p>
   <section class="screen">
-    <h1>Choose a service</h1>
+    <h1 data-t="hService"></h1>
     <div class="list" id="services"></div>
-    <p class="note">Card or cash at the shop. Nothing to pay now.</p>
+    <p class="note" data-t="pay"></p>
   </section>
 
   <section class="screen">
-    <h1>Choose a barber</h1>
+    <h1 data-t="hPro"></h1>
     <div class="list" id="pros"></div>
   </section>
 
   <section class="screen">
-    <h1>Choose a time</h1>
+    <h1 data-t="hTime"></h1>
     <div class="dates" id="dates"></div>
     <div class="book" id="slots"></div>
   </section>
 
   <section class="screen">
-    <h1>Check and confirm</h1>
+    <h1 id="h-confirm"></h1>
     <div id="ticket"></div>
-    <div class="field"><label for="name">Name</label><input id="name" autocomplete="name"></div>
-    <div class="field"><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel" placeholder="+372"></div>
-    <div class="field"><label for="note">Note for the barber</label><input id="note" placeholder="Optional"></div>
-    <p class="fine">Free cancellation up to 2 hours before. We send a reminder in this chat.</p>
+    <div class="field"><label for="name" id="lbl-name"></label><input id="name" autocomplete="name"></div>
+    <div class="field"><label for="phone" id="lbl-phone"></label><input id="phone" type="tel" autocomplete="tel" placeholder="+372"></div>
+    <div class="field"><label for="note" data-t="note"></label><input id="note"></div>
+    <p class="fine" id="fine"></p>
   </section>
 
   <section class="screen done">
-    <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Request sent</div>
-    <h1>See you there</h1>
-    <p>The confirmation arrives in the chat. Show this card at the desk.</p>
+    <div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-t="sent"></span></div>
+    <h1 data-t="hDone"></h1>
+    <p data-t="doneP"></p>
     <div id="ticket2"></div>
   </section>
 </main>
 
-<div class="cta"><button id="cta" disabled>Continue</button></div>
+<div class="cta"><button id="cta" disabled></button></div>
 
 <script>
-const SERVICES = [
-  {id:"cut",   name:"Classic haircut", desc:"Wash, cut and style",       min:45, price:25},
-  {id:"fade",  name:"Skin fade",       desc:"Clipper fade, scissor top", min:50, price:30},
-  {id:"beard", name:"Beard trim",      desc:"Shape, line-up, hot towel", min:30, price:18},
-  {id:"combo", name:"Cut and beard",   desc:"Haircut with a full beard trim", min:75, price:40},
-];
-const PROS = [
-  {id:"mark",  name:"Mark",  role:"Classic cuts, 12 years"},
-  {id:"liis",  name:"Liis",  role:"Fades and texture"},
-  {id:"artur", name:"Artur", role:"Beards and shaves"},
-];
-const TIMES = ["10:00","10:30","11:00","11:30","12:00","12:30","13:00","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00"];
+const BASE = {
+  en: {openUntil:"open until {t}", closedToday:"closed today", hService:"Choose a service", hPro:"Choose a specialist",
+    hTime:"Choose a time", hConfirm:"Check and confirm", hDone:"See you there",
+    pay:"Card or cash on the spot. Nothing to pay now.", anyPro:"Anyone", anyRole:"First free",
+    nextFree:"next free", full:"fully booked", today:"today", tomorrow:"tomorrow",
+    morning:"Morning", afternoon:"Afternoon", evening:"Evening", nFree:"{n} free",
+    noFree:"Everything is taken this day. Try another date.", name:"Name", phone:"Phone",
+    note:"Note for the specialist", optional:"Optional",
+    fine:"Free cancellation up to 2 hours before. We'll remind you in this chat the day before and 2 hours before.",
+    cont:"Continue", request:"Book", sent:"Request sent",
+    doneP:"The confirmation arrives in the chat. Show this card when you arrive.", total:"Total", min:"min",
+    done:"Done", stepOf:"{a} of {b}",
+    oConfirm:"Add a client", oName:"Client name", oPhone:"Client phone (optional)",
+    oFine:"For phone calls and walk-ins. The time is blocked so nobody else can book it.", oCta:"Add to schedule"},
+  ru: {openUntil:"открыто до {t}", closedToday:"сегодня закрыто", hService:"Выберите услугу", hPro:"Выберите мастера",
+    hTime:"Выберите время", hConfirm:"Проверьте запись", hDone:"До встречи!",
+    pay:"Оплата на месте картой или наличными. Сейчас платить не нужно.", anyPro:"Любой мастер", anyRole:"Первый свободный",
+    nextFree:"ближайшее", full:"всё занято", today:"сегодня", tomorrow:"завтра",
+    morning:"Утро", afternoon:"День", evening:"Вечер", nFree:"{n} своб.",
+    noFree:"В этот день всё занято. Выберите другую дату.", name:"Имя", phone:"Телефон",
+    note:"Пожелание мастеру", optional:"Необязательно",
+    fine:"Бесплатная отмена не позже чем за 2 часа. Напомним в этом чате за день и за 2 часа.",
+    cont:"Далее", request:"Записаться", sent:"Заявка отправлена",
+    doneP:"Подтверждение придёт в чат. Покажите эту карточку, когда придёте.", total:"Итого", min:"мин",
+    done:"Готово", stepOf:"{a} из {b}",
+    oConfirm:"Запись клиента", oName:"Имя клиента", oPhone:"Телефон клиента (необязательно)",
+    oFine:"Для записей по телефону и живой очереди. Время займётся, и никто другой его не возьмёт.", oCta:"Добавить в расписание"},
+  et: {openUntil:"avatud kuni {t}", closedToday:"täna suletud", hService:"Vali teenus", hPro:"Vali meister",
+    hTime:"Vali aeg", hConfirm:"Kontrolli broneeringut", hDone:"Kohtumiseni!",
+    pay:"Maksad kohapeal kaardi või sularahaga. Praegu pole vaja maksta.", anyPro:"Ükskõik kes", anyRole:"Esimene vaba",
+    nextFree:"järgmine vaba", full:"kõik täis", today:"täna", tomorrow:"homme",
+    morning:"Hommik", afternoon:"Päev", evening:"Õhtu", nFree:"{n} vaba",
+    noFree:"Sel päeval on kõik täis. Vali teine kuupäev.", name:"Nimi", phone:"Telefon",
+    note:"Soov meistrile", optional:"Valikuline",
+    fine:"Tasuta tühistamine kuni 2 tundi enne. Tuletame siin vestluses meelde päev ja 2 tundi enne.",
+    cont:"Edasi", request:"Broneeri", sent:"Päring saadetud",
+    doneP:"Kinnitus tuleb vestlusesse. Näita seda kaarti kohale jõudes.", total:"Kokku", min:"min",
+    done:"Valmis", stepOf:"{a}/{b}",
+    oConfirm:"Kliendi broneering", oName:"Kliendi nimi", oPhone:"Kliendi telefon (valikuline)",
+    oFine:"Telefoni teel või kohapeal tulnud klientidele. Aeg võetakse kinni, et keegi teine seda ei broneeriks.", oCta:"Lisa graafikusse"},
+};
 
 const tg = window.Telegram && Telegram.WebApp;
 const inTg = !!(tg && tg.initData);
 const params = new URLSearchParams(location.search);
-const TAKEN = new Set((params.get("taken")||"").split(",").filter(Boolean));
+const LANG = BASE[params.get("lang")] ? params.get("lang") : (BASE[(navigator.language||"").slice(0,2)] ? navigator.language.slice(0,2) : "en");
+const LOCALE = {ru:"ru-RU", et:"et-EE", en:"en-GB"}[LANG];
+const OWNER = params.get("owner") === "1";
+document.documentElement.lang = LANG;
+
+// occupied slots from the bot: pro~YYYYMMDD~hexmask (bit i = slot starting at i*STEP minutes)
+const TAKEN = new Map();
+(params.get("t")||"").split(".").filter(Boolean).forEach(e => {
+  const [p,d,h] = e.split("~");
+  if (p && d && h) TAKEN.set(`${p}|${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`, parseInt(h,16));
+});
+
+let CFG, S, STEP, SERVICES, PROS;
 const state = {step:0, service:null, pro:null, date:null, time:null};
 const $ = s => document.querySelector(s);
 const screens = [...document.querySelectorAll(".screen")];
 const haptic = (t="light") => { try{ tg.HapticFeedback.impactOccurred(t) }catch(e){} };
 const tick = () => { try{ tg.HapticFeedback.selectionChanged() }catch(e){} };
-
-if (inTg) {
-  document.body.classList.add("tg");
-  tg.ready(); tg.expand();
-  try { tg.setHeaderColor("#161513"); tg.setBackgroundColor("#161513"); tg.setBottomBarColor && tg.setBottomBarColor("#161513"); } catch(e){}
-  tg.MainButton.setParams({color:"#efe9de", text_color:"#161513"});
-  tg.MainButton.onClick(next);
-  tg.BackButton.onClick(back);
-  const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
-  if (u) $("#name").value = [u.first_name, u.last_name].filter(Boolean).join(" ");
-}
-$("#cta").onclick = next;
+const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_,k) => o[k]);
+const L = v => (v && typeof v === "object") ? (v[LANG] ?? v.en ?? Object.values(v)[0]) : (v ?? "");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 const iso = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-const longDate = k => new Date(k+"T12:00").toLocaleDateString("en-GB",{weekday:"long", day:"numeric", month:"long"});
-const svc = () => SERVICES.find(s=>s.id===state.service);
-const isPast = (day,t) => new Date(`${day}T${t}:00`) < new Date(Date.now()+30*60*1000);
-const proTaken = (p,day,t) => TAKEN.has(`${p}|${day}|${t}`);
-const isTaken = (day,t) => state.pro==="any" ? PROS.every(p=>proTaken(p.id,day,t)) : proTaken(state.pro,day,t);
-const free = (day,t) => !isPast(day,t) && !isTaken(day,t);
+const toMin = t => { const [h,m] = t.split(":").map(Number); return h*60+m; };
+const hhmm = m => String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const dayOf = k => new Date(k+"T12:00");
+const longDate = k => dayOf(k).toLocaleDateString(LOCALE, {weekday:"long", day:"numeric", month:"long"});
+const svc = () => SERVICES.find(s => s.id === state.service);
+const dur = () => svc() ? svc().min : STEP;
+
+function hoursFor(k){ const h = CFG.hours[String(dayOf(k).getDay())]; return h ? [toMin(h[0]), toMin(h[1])] : null; }
+const inBreak = m => (CFG.breaks||[]).some(([a,b]) => m >= toMin(a) && m < toMin(b));
+const occ = (p,k,i) => { const m = TAKEN.get(`${p}|${k}`); return m ? Math.floor(m / 2**i) % 2 === 1 : false; };
+function fits(p, k, t, min){
+  const h = hoursFor(k), s = toMin(t);
+  if (!h || s < h[0] || s + min > h[1]) return false;
+  for (let x = 0; x < Math.ceil(min/STEP); x++){ const m = s + x*STEP; if (inBreak(m) || occ(p,k,m/STEP)) return false; }
+  return true;
+}
+function startTimes(k){
+  const h = hoursFor(k), out = [];
+  if (h) for (let m = h[0]; m + STEP <= h[1]; m += STEP) if (!inBreak(m)) out.push(hhmm(m));
+  return out;
+}
+const isPast = (k,t) => new Date(`${k}T${t}:00`) < new Date(Date.now() + (OWNER ? -15 : 20)*60*1000);
+const freeFor = (pid,k,t) => !isPast(k,t) && (pid === "any" ? PROS.some(p => fits(p.id,k,t,dur())) : fits(pid,k,t,dur()));
+const free = (k,t) => freeFor(state.pro,k,t);
+const days14 = () => Array.from({length:14}, (_,i) => { const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+i); return iso(d); });
 
 function nextFree(pid){
-  for (let i=0;i<14;i++){
-    const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+i);
-    if (d.getDay()===0) continue;
-    const k=iso(d), t=TIMES.find(t=>!isPast(k,t) && (pid==="any" ? PROS.some(p=>!proTaken(p.id,k,t)) : !proTaken(pid,k,t)));
-    if (t) return {when: i===0 ? "today" : i===1 ? "tomorrow" : d.toLocaleDateString("en-GB",{weekday:"short"}), t};
+  const ds = days14();
+  for (let i = 0; i < ds.length; i++){
+    const t = startTimes(ds[i]).find(t => freeFor(pid, ds[i], t));
+    if (t) return {when: i===0 ? S.today : i===1 ? S.tomorrow : dayOf(ds[i]).toLocaleDateString(LOCALE,{weekday:"short"}), t};
   }
   return null;
 }
@@ -219,42 +273,47 @@ function renderServices(){
   $("#services").innerHTML = SERVICES.map(s => `
     <button class="row ${state.service===s.id?"sel":""}" data-id="${s.id}" aria-pressed="${state.service===s.id}">
       <span class="radio"></span>
-      <span><span class="t">${s.name}</span><span class="d" style="display:block">${s.desc}</span></span>
-      <span class="price">€${s.price}<small>${s.min} min</small></span>
+      <span><span class="t">${esc(L(s.name))}</span><span class="d" style="display:block">${esc(L(s.desc))}</span></span>
+      <span class="price">${CFG.currency||"€"}${s.price}<small>${s.min} ${S.min}</small></span>
     </button>`).join("");
-  document.querySelectorAll("#services .row").forEach(el => el.onclick = () => { state.service = el.dataset.id; tick(); renderServices(); update(); });
+  document.querySelectorAll("#services .row").forEach(el => el.onclick = () => {
+    state.service = el.dataset.id; state.time = null; state.date = null; tick(); renderServices(); update(); });
 }
 
 function renderPros(){
-  const rows = [...PROS, {id:"any", name:"Any barber", role:"First free chair"}];
+  const rows = [...PROS, {id:"any", name:S.anyPro, role:S.anyRole}];
   $("#pros").innerHTML = rows.map(p => { const n = nextFree(p.id); return `
     <button class="row pro ${state.pro===p.id?"sel":""}" data-id="${p.id}" aria-pressed="${state.pro===p.id}">
       <span class="radio"></span>
-      <span class="av">${p.id==="any" ? "–" : p.name[0]}</span>
-      <span><span class="t">${p.name}</span><span class="d" style="display:block">${p.role}</span></span>
-      <span class="next">${n ? `<small>next free</small>${n.when} ${n.t}` : "<small>fully booked</small>"}</span>
+      <span class="av">${p.id==="any" ? "–" : esc(p.name[0])}</span>
+      <span><span class="t">${esc(p.name)}</span><span class="d" style="display:block">${esc(L(p.role))}</span></span>
+      <span class="next">${n ? `<small>${S.nextFree}</small>${n.when} ${n.t}` : `<small>${S.full}</small>`}</span>
     </button>`; }).join("");
-  document.querySelectorAll("#pros .row").forEach(el => el.onclick = () => { state.pro = el.dataset.id; state.time = null; state.date = null; tick(); renderPros(); update(); });
+  document.querySelectorAll("#pros .row").forEach(el => el.onclick = () => {
+    state.pro = el.dataset.id; state.time = null; state.date = null; tick(); renderPros(); update(); });
 }
 
 function renderDates(){
-  const days = [];
-  for (let i=0;i<14;i++){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+i); days.push(d); }
-  if (!state.date){ const f = days.find(d => d.getDay()!==0 && TIMES.some(t=>free(iso(d),t))); state.date = f && iso(f); }
-  $("#dates").innerHTML = days.map(d => { const k=iso(d), closed=d.getDay()===0; return `
-    <button class="date ${closed?"off":""} ${state.date===k?"sel":""}" data-d="${k}" ${closed?'aria-disabled="true"':""}>
-      <span class="w">${d.toLocaleDateString("en-GB",{weekday:"short"})}</span><span class="dn">${String(d.getDate()).padStart(2,"0")}</span>
+  const ds = days14();
+  const has = k => startTimes(k).some(t => free(k,t));
+  if (!state.date) state.date = ds.find(has) || ds[0];
+  $("#dates").innerHTML = ds.map(k => { const off = !hoursFor(k) || !has(k), d = dayOf(k); return `
+    <button class="date ${off?"off":""} ${state.date===k?"sel":""}" data-d="${k}" ${off?'aria-disabled="true"':""}>
+      <span class="w">${d.toLocaleDateString(LOCALE,{weekday:"short"})}</span><span class="dn">${String(d.getDate()).padStart(2,"0")}</span>
     </button>`; }).join("");
   document.querySelectorAll(".date").forEach(el => el.onclick = () => { state.date = el.dataset.d; state.time = null; tick(); renderDates(); update(); });
   renderSlots();
 }
 
 function renderSlots(){
-  const parts = [["Morning", t=>t<"12:00"], ["Afternoon", t=>t>="12:00"&&t<"17:00"], ["Evening", t=>t>="17:00"]];
+  const ts = startTimes(state.date);
+  if (!ts.some(t => free(state.date,t))){ $("#slots").innerHTML = `<p class="empty">${S.noFree}</p>`; return; }
+  const parts = [[S.morning, t=>t<"12:00"], [S.afternoon, t=>t>="12:00"&&t<"17:00"], [S.evening, t=>t>="17:00"]];
   $("#slots").innerHTML = parts.map(([label,f]) => {
-    const ts = TIMES.filter(f), n = ts.filter(t=>free(state.date,t)).length;
-    return `<div class="part"><h3>${label}<small>${n} free</small></h3><div class="slots">` +
-      ts.map(t => `<button class="slot ${free(state.date,t)?"":"taken"} ${state.time===t?"sel":""}" data-t="${t}">${t}</button>`).join("") +
+    const part = ts.filter(f); if (!part.length) return "";
+    const n = part.filter(t => free(state.date,t)).length;
+    return `<div class="part"><h3>${label}<small>${fmt(S.nFree,{n})}</small></h3><div class="slots">` +
+      part.map(t => `<button class="slot ${free(state.date,t)?"":"taken"} ${state.time===t?"sel":""}" data-t="${t}">${t}</button>`).join("") +
       `</div></div>`;
   }).join("");
   document.querySelectorAll(".slot").forEach(el => el.onclick = () => { state.time = el.dataset.t; haptic(); renderSlots(); update(); });
@@ -262,50 +321,52 @@ function renderSlots(){
 
 function pickPro(){
   if (state.pro !== "any") return state.pro;
-  const p = PROS.find(p => !proTaken(p.id,state.date,state.time));
+  const p = PROS.find(p => fits(p.id, state.date, state.time, dur()));
   return p ? p.id : PROS[0].id;
 }
 
 function ticket(proId){
-  const s = svc(), p = PROS.find(x=>x.id===proId);
+  const s = svc(), p = PROS.find(x => x.id === proId), end = hhmm(toMin(state.time) + s.min);
   return `<div class="ticket">
     <div class="main">
-      <div class="lbl">North Cut · Telliskivi 60</div>
-      <div class="when">${state.time}</div>
+      <div class="lbl">${esc(CFG.short || CFG.shop)} · ${esc(CFG.address)}</div>
+      <div class="when">${state.time}<span style="font-size:16px;opacity:.55"> – ${end}</span></div>
       <div class="day">${longDate(state.date)}</div>
-      <div class="what">${s.name} with ${p ? p.name : "first free barber"} · <span class="mono">${s.min} min</span></div>
+      <div class="what">${esc(L(s.name))} · ${esc(p ? p.name : S.anyPro)} · <span class="mono">${s.min} ${S.min}</span></div>
     </div>
-    <div class="stub"><span class="lbl">Total</span><b>€${s.price}</b></div>
+    <div class="stub"><span class="lbl">${S.total}</span><b>${CFG.currency||"€"}${s.price}</b></div>
   </div>`;
 }
 
 function canContinue(){
-  return [!!state.service, !!state.pro, !!(state.date&&state.time),
-          $("#name").value.trim().length>1 && $("#phone").value.replace(/\D/g,"").length>=7, false][state.step];
+  const phoneOk = $("#phone").value.replace(/\D/g,"").length >= 7;
+  return [!!state.service, !!state.pro, !!(state.date && state.time),
+          $("#name").value.trim().length > 1 && (OWNER || phoneOk), false][state.step];
 }
 
 function update(){
-  document.querySelectorAll("#bars i").forEach((el,i) => el.classList.toggle("on", i<=state.step));
-  $("#stepname").textContent = state.step<4 ? `${state.step+1} of 4` : "Done";
-  const ok = canContinue(), last = state.step===3;
+  document.querySelectorAll("#bars i").forEach((el,i) => el.classList.toggle("on", i <= state.step));
+  $("#stepname").textContent = state.step < 4 ? fmt(S.stepOf, {a:state.step+1, b:4}) : S.done;
+  const ok = canContinue(), last = state.step === 3;
+  const label = last ? (OWNER ? S.oCta : S.request) : S.cont;
   $("#cta").disabled = !ok;
-  $("#cta").innerHTML = last ? `Request booking<span class="mono">€${svc().price}</span>` : "Continue";
-  document.querySelector(".cta").hidden = state.step===4;
+  $("#cta").innerHTML = last ? `${label}<span class="mono">${CFG.currency||"€"}${svc().price}</span>` : label;
+  document.querySelector(".cta").hidden = state.step === 4;
   if (inTg){
-    if (state.step===4){ tg.MainButton.hide(); tg.BackButton.hide(); return; }
-    tg.MainButton.setText(last ? `Request booking · €${svc().price}` : "Continue");
-    if (state.step===0 && !ok) tg.MainButton.hide(); else { tg.MainButton.show(); ok ? tg.MainButton.enable() : tg.MainButton.disable(); }
-    state.step>0 ? tg.BackButton.show() : tg.BackButton.hide();
+    if (state.step === 4){ tg.MainButton.hide(); tg.BackButton.hide(); return; }
+    tg.MainButton.setText(last ? `${label} · ${CFG.currency||"€"}${svc().price}` : label);
+    if (state.step === 0 && !ok) tg.MainButton.hide(); else { tg.MainButton.show(); ok ? tg.MainButton.enable() : tg.MainButton.disable(); }
+    state.step > 0 ? tg.BackButton.show() : tg.BackButton.hide();
   }
 }
 
 function show(i){
   state.step = i;
-  screens.forEach((s,j) => s.classList.toggle("show", j===i));
-  if (i===0) renderServices();
-  if (i===1) renderPros();
-  if (i===2) renderDates();
-  if (i===3) $("#ticket").innerHTML = ticket(state.pro==="any" ? null : state.pro);
+  screens.forEach((s,j) => s.classList.toggle("show", j === i));
+  if (i === 0) renderServices();
+  if (i === 1) renderPros();
+  if (i === 2) renderDates();
+  if (i === 3) $("#ticket").innerHTML = ticket(state.pro === "any" ? null : state.pro);
   window.scrollTo({top:0});
   update();
 }
@@ -313,26 +374,57 @@ function show(i){
 function next(){
   if (!canContinue()) return;
   haptic("medium");
-  if (state.step < 3) return show(state.step+1);
-  const payload = {service:state.service, pro:pickPro(), date:state.date, time:state.time,
+  if (state.step < 3) return show(state.step + 1);
+  const payload = {service:state.service, pro:pickPro(), any:state.pro==="any", date:state.date, time:state.time, owner:OWNER,
     name:$("#name").value.trim().slice(0,60), phone:$("#phone").value.trim().slice(0,30), note:$("#note").value.trim().slice(0,200)};
   if (inTg){ try{ tg.HapticFeedback.notificationOccurred("success") }catch(e){} tg.sendData(JSON.stringify(payload)); return; }
   $("#ticket2").innerHTML = ticket(payload.pro);
   show(4);
 }
-function back(){ if (state.step>0){ tick(); show(state.step-1); } }
-["#name","#phone"].forEach(s => $(s).addEventListener("input", update));
+function back(){ if (state.step > 0){ tick(); show(state.step - 1); } }
 
-// Preview helpers for screenshots: ?step=N&demo=1
-const jump = +params.get("step");
-if (params.get("demo") || jump){ state.service="fade"; state.pro="liis"; }
-show(0);
-if (jump){
-  show(1);
-  if (jump>=2){ show(2); const f=[...document.querySelectorAll(".slot:not(.taken)")][2]; state.time=f&&f.dataset.t; renderSlots(); update(); }
-  if (jump>=3){ if(!$("#name").value) $("#name").value="Arseni"; $("#phone").value="+372 5123 4567"; $("#note").value="Keep length on top"; show(3); }
-  if (jump>=4) next();
+function init(cfg){
+  CFG = cfg; STEP = cfg.step || 30; SERVICES = cfg.services; PROS = cfg.pros;
+  S = Object.assign({}, BASE.en, BASE[LANG], (cfg.texts||{})[LANG]);
+  document.title = cfg.shop;
+  $("#loading").remove();
+  document.querySelectorAll("[data-t]").forEach(el => el.textContent = S[el.dataset.t]);
+  $("#brand").textContent = cfg.short || cfg.shop;
+  const h = hoursFor(iso(new Date()));
+  $("#open").textContent = cfg.address.split(",")[0] + " · " + (h ? fmt(S.openUntil, {t:hhmm(h[1])}) : S.closedToday);
+  $("#h-confirm").textContent = OWNER ? S.oConfirm : S.hConfirm;
+  $("#lbl-name").textContent = OWNER ? S.oName : S.name;
+  $("#lbl-phone").textContent = OWNER ? S.oPhone : S.phone;
+  $("#fine").textContent = OWNER ? S.oFine : S.fine;
+  $("#note").placeholder = S.optional;
+
+  if (inTg){
+    document.body.classList.add("tg");
+    tg.ready(); tg.expand();
+    try { tg.setHeaderColor("#161513"); tg.setBackgroundColor("#161513"); tg.setBottomBarColor && tg.setBottomBarColor("#161513"); } catch(e){}
+    tg.MainButton.setParams({color:"#efe9de", text_color:"#161513"});
+    tg.MainButton.onClick(next);
+    tg.BackButton.onClick(back);
+    const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+    if (u && !OWNER) $("#name").value = u.first_name || "";
+  }
+  $("#cta").onclick = next;
+  ["#name","#phone"].forEach(s => $(s).addEventListener("input", update));
+
+  // Preview helpers for screenshots: ?step=N&demo=1
+  const jump = +params.get("step");
+  if (params.get("demo") || jump){ state.service = "fade"; state.pro = "liis"; }
+  show(0);
+  if (jump){
+    show(1);
+    if (jump >= 2){ show(2); const f = [...document.querySelectorAll(".slot:not(.taken)")][2]; state.time = f && f.dataset.t; renderSlots(); update(); }
+    if (jump >= 3){ if (!$("#name").value) $("#name").value = "Arseni"; $("#phone").value = "+372 5123 4567"; $("#note").value = "…"; show(3); }
+    if (jump >= 4) next();
+  }
 }
+
+fetch("config.json?v=" + Date.now()).then(r => r.json()).then(init)
+  .catch(() => { $("#loading").textContent = "Could not load. Please reopen."; });
 </script>
 </body>
 </html>
